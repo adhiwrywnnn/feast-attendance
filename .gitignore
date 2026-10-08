@@ -61,12 +61,19 @@ yarn-error.log*
 Thumbs.db
 desktop.ini
 
+# Playwright MCP artifact when browser-testing dist/ locally
+.playwright-mcp/
+
 # Python bytecode (payslip_generator tooling)
 __pycache__/
 *.py[cod]
 
 # NOTE: dist/ is intentionally NOT ignored.
-# dist/ is the deployed artifact produced by `node build.mjs`. It is committed
-# so the exact bytes currently live on feast-attendance.pages.dev are
-# recoverable from the baseline commit. Regenerate with `node build.mjs` and
-# deploy with `wrangler pages deploy dist`.
+# dist/ is the deployed artifact produced by `node build.mjs`. It is committed so
+# a build can be reproduced and diffed without a local toolchain. Regenerate
+# with `node build.mjs` and deploy with `wrangler pages deploy dist`.
+#
+# Caveat: dist/ is the last *built* output, not a proof of what is live. The
+# commit history was rewritten to strip employee data, so dist/index.html in
+# commit e2ce884 was built locally and has NOT been deployed. Only
+# `wrangler pages deployment list` says what production actually serves.

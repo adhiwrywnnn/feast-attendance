@@ -1974,7 +1974,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" href="icons/icon-32.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <meta name="generator" content="build.mjs 202610080835">
+  <meta name="generator" content="build.mjs 202610081248">
 </head>
 
 <body>
@@ -6744,9 +6744,14 @@ var qrcode = function() {
             { key: 'deductions', label: 'Potongan', render: r => fmtCurrency(r.deductions) },
             { key: 'net', label: 'Take Home Pay', render: r => `<strong>${fmtCurrency(r.net)}</strong>` },
             { key: 'status', label: 'Status', render: r => r.status === 'Published' ? `<span class="badge badge-success">Published</span>` : `<span class="badge badge-warning">Pending</span>` },
-            { key: '_actions', label: '', render: r => r.status === 'Published' ? `<button class="btn btn-outline btn-sm" data-dl="${r.id}">${ic('export')}<span>Download</span></button>` : '' }
+            { key: '_actions', label: '', render: r => r.status === 'Published' ? `<div style="display:flex;gap:var(--sp-2);"><button class="btn btn-outline btn-sm" data-preview="${r.id}" title="Lihat payslip di tab baru">${ic('payslip')}<span>Preview</span></button><button class="btn btn-outline btn-sm" data-dl="${r.id}" title="Unduh file PDF payslip">${ic('download')}<span>Download</span></button></div>` : '' }
           ], data: [], loading: true, searchable: false,
           afterRender() {
+            $$('[data-preview]', $('#ps-table')).forEach(b => b.onclick = () => {
+              const restore = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Menyiapkan...</span>');
+              previewPayslip(b.dataset.preview);
+              setTimeout(restore, 800);
+            });
             $$('[data-dl]', $('#ps-table')).forEach(b => b.onclick = () => {
               const restore = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Mengunduh...</span>');
               downloadPayslipPdfClient(b.dataset.dl).finally(() => restore());
@@ -8742,21 +8747,51 @@ var qrcode = function() {
       pdfSaveBytes_(pdfB64ToBytes_(base64), fileName);
     }
 
+    /* Rakit PDF slip sekali, dipakai untuk pratinjau maupun unduhan.
+       Kalau pdf-lib atau font gagal dimuat, jatuh ke PDF yang sudah dirakit
+       server. Hasil: { bytes, fileName } atau { base64, fileName }. */
+    function preparePayslipPdf_(id) {
+      return PayrollService.pdfData(id)
+        .then(data => Promise.all([data, getPayslipPdfAssets_(), ensurePdfLib_()])
+          .then(([data, assets, PDFLib]) => renderPayslipPdf(PDFLib, data, assets)
+            .then(bytes => ({
+              bytes,
+              fileName: 'Payslip_' + String((data.slip && data.slip.Period) || 'slip') + '.pdf'
+            }))))
+        .catch(clientErr => PayrollService.downloadPdf(id)
+          .then(res => ({ base64: res.base64, fileName: res.fileName }))
+          .catch(() => { throw clientErr; }));
+    }
+
+    function savePayslipPdf_(out) {
+      if (!out || (!out.bytes && !out.base64)) { Toast.show('error', 'PDF tidak dapat disiapkan.'); return; }
+      if (out.base64) pdfSaveBase64_(out.base64, out.fileName);
+      else pdfSaveBytes_(out.bytes, out.fileName);
+      Toast.show('success', 'Payslip diunduh.');
+    }
+
     function downloadPayslipPdfClient(id) {
       Toast.show('info', 'Menyiapkan PDF...');
-      return PayrollService.pdfData(id)
-        .then(data => Promise.all([data, getPayslipPdfAssets_(), ensurePdfLib_()]))
-        .then(([data, assets, PDFLib]) => renderPayslipPdf(PDFLib, data, assets)
-          .then(bytes => {
-            pdfSaveBytes_(bytes, 'Payslip_' + String((data.slip && data.slip.Period) || 'slip') + '.pdf');
-            Toast.show('success', 'Payslip diunduh.');
-          }))
-        .catch(err => {
-          return PayrollService.downloadPdf(id).then(res => {
-            pdfSaveBase64_(res.base64, res.fileName);
-            Toast.show('success', 'Payslip diunduh.');
-          }).catch(() => { throw err; });
-        });
+      return preparePayslipPdf_(id).then(savePayslipPdf_);
+    }
+
+    /* Pratinjau: buka PDF di tab baru, seperti melihat file dari Google
+       Drive — staf tidak perlu mengunduh untuk mengecek. Tab dibuka secara
+       sinkron di dalam click handler supaya tidak diblokir browser sebagai
+       pop-up, lalu diisi blob URL saat PDF selesai dirakit. */
+    function previewPayslip(id) {
+      const tab = window.open('about:blank', '_blank');
+      if (!tab) { Toast.show('error', 'Browser memblokir pop-up. Izinkan pop-up untuk pratinjau ini.'); return; }
+      try { tab.opener = null; } catch (e) {}
+      Toast.show('info', 'Menyiapkan pratinjau...');
+      return preparePayslipPdf_(id).then(out => {
+        const bytes = out.base64 ? pdfB64ToBytes_(out.base64) : out.bytes;
+        if (!bytes || !bytes.length) { try { tab.close(); } catch (e) {} Toast.show('error', 'PDF tidak dapat disiapkan.'); return; }
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+        tab.addEventListener('pagehide', () => URL.revokeObjectURL(url), { once: true });
+        try { tab.document.write('<title>Menyiapkan PDF...</title>'); } catch (e) {}
+        tab.location.href = url;
+      }).catch(err => { try { tab.close(); } catch (e) {} Toast.show('error', err.message); });
     }
   </script>
 

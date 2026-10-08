@@ -440,9 +440,14 @@
             { key: 'deductions', label: 'Potongan', render: r => fmtCurrency(r.deductions) },
             { key: 'net', label: 'Take Home Pay', render: r => `<strong>${fmtCurrency(r.net)}</strong>` },
             { key: 'status', label: 'Status', render: r => r.status === 'Published' ? `<span class="badge badge-success">Published</span>` : `<span class="badge badge-warning">Pending</span>` },
-            { key: '_actions', label: '', render: r => r.status === 'Published' ? `<button class="btn btn-outline btn-sm" data-dl="${r.id}">${ic('export')}<span>Download</span></button>` : '' }
+            { key: '_actions', label: '', render: r => r.status === 'Published' ? `<div style="display:flex;gap:var(--sp-2);"><button class="btn btn-outline btn-sm" data-preview="${r.id}" title="Lihat payslip di tab baru">${ic('payslip')}<span>Preview</span></button><button class="btn btn-outline btn-sm" data-dl="${r.id}" title="Unduh file PDF payslip">${ic('download')}<span>Download</span></button></div>` : '' }
           ], data: [], loading: true, searchable: false,
           afterRender() {
+            $$('[data-preview]', $('#ps-table')).forEach(b => b.onclick = () => {
+              const restore = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Menyiapkan...</span>');
+              previewPayslip(b.dataset.preview);
+              setTimeout(restore, 800);
+            });
             $$('[data-dl]', $('#ps-table')).forEach(b => b.onclick = () => {
               const restore = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Mengunduh...</span>');
               downloadPayslipPdfClient(b.dataset.dl).finally(() => restore());

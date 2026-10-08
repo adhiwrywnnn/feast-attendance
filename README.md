@@ -73,6 +73,38 @@ Google Apps Script doPost() → router RPC_WHITELIST → Spreadsheet
 | Sekret env Pages (5) | `GAS_EXEC_URL`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_JWK`, `VAPID_MAILTO`, `PUSH_SHARED_SECRET` |
 | Lokasi proyek lokal | `C:\Users\NANA\OneDrive\Documents\FEAST ATTENDANCE SYSTEM\` |
 
+### Setup dari clone baru
+
+Repository ini **tidak** menyimpan kredensial, ID resource, atau data karyawan.
+Empat kelompok file sengaja di-`gitignore` dan harus dibuat/disalin ulang
+setiap kali clone:
+
+| File | Kenapa tidak ada di git | Cara mendapatkannya |
+|---|---|---|
+| `.clasp.json` | berisi GAS Script ID, jadi repo ini terikat ke satu proyek GAS | `clasp login` lalu `clasp create <nama>` |
+| `wrangler.toml` | berisi KV namespace id Cloudflare | `cp wrangler.toml.example wrangler.toml`, lalu isi `id` dari `npx wrangler kv namespace list` |
+| `payslip_generator/payslip_generator/data_karyawan.xlsx` | baris gaji + nomor rekening asli | salin dari mesin yang sudah punya; untuk tes cukup workbook kosong sesuai header di sheet `Petunjuk` |
+| `payslip_generator/payslip_generator/assets/signature.png` | tanda tangan asli | salin dari mesin yang sudah punya |
+
+Tidak ikut di git karena alasan lain (dev scratch & artefak, bukan rahasia):
+`selfie-preview.html`, `screenshots/`, `payslip_generator/payslip_generator/output/`.
+
+Setelah `wrangler.toml` siap, secret Pages **tidak** ikut repo. Set sekali jalan:
+
+```
+npx wrangler pages secret put GAS_EXEC_URL       --project-name feast-attendance
+npx wrangler pages secret put VAPID_PUBLIC_KEY   --project-name feast-attendance
+npx wrangler pages secret put VAPID_PRIVATE_JWK  --project-name feast-attendance
+npx wrangler pages secret put VAPID_MAILTO       --project-name feast-attendance
+npx wrangler pages secret put PUSH_SHARED_SECRET --project-name feast-attendance
+```
+
+`VAPID_MAILTO` wajib berisi alamat mailbox **peran**, bukan email pribadi —
+nilainya dipakai sebagai klaim `sub` pada Web Push.
+
+Untuk backend GAS, `Setup.gs` bersifat destruktif (menghapus isi setiap sheet).
+**Jangan** jalankan terhadap spreadsheet yang sudah berisi data.
+
 ### Cara mengakses aplikasi
 Buka frontend PWA di browser: **`https://feast-attendance.pages.dev`** (disarankan — punya PWA,
 push, dan install). Cadangan (rollback, tanpa PWA/push): buka deployment GAS live
