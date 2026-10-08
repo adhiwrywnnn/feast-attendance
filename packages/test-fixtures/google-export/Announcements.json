@@ -1,0 +1,26 @@
+[
+  {
+    "AnnouncementID": "ANN-00000001",
+    "Title": "Synthetic announcement",
+    "BodyHtml": "<p>Fixture body</p>",
+    "Author": "admin",
+    "AuthorName": "Administrator Synthetic",
+    "Audience": "ALL",
+    "ExpiresAt": "",
+    "Status": "Published",
+    "CreatedAt": "2026-09-01T00:00:00.000Z",
+    "PublishedAt": "2026-09-01T00:05:00.000Z"
+  },
+  {
+    "AnnouncementID": "ANN-00000002",
+    "Title": "Synthetic department announcement",
+    "BodyHtml": "<p>Dapur only</p>",
+    "Author": "admin",
+    "AuthorName": "Administrator Synthetic",
+    "Audience": "[\"Dapur\"]",
+    "ExpiresAt": "2026-12-31",
+    "Status": "Published",
+    "CreatedAt": "2026-09-15T00:00:00.000Z",
+    "PublishedAt": "2026-09-15T00:05:00.000Z"
+  }
+]

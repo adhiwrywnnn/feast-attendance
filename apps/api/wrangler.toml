@@ -1,0 +1,101 @@
+# ============================================================
+#  Feast API Worker — LOCAL / DEVELOPMENT configuration
+# ============================================================
+#  This file is safe to commit: it declares NO account id, database id,
+#  bucket id, queue id, domain or secret, and it declares NO route.
+#
+#  Running `wrangler dev` against this file uses wrangler's local
+#  emulation (miniflare) with a local D1 SQLite file, local R2 storage
+#  and local queues. Nothing is created in the Cloudflare account.
+#
+#  Staging and production configuration live in
+#  wrangler.staging.toml.example and wrangler.production.toml.example.
+#  They are templates only: their binding ids are placeholders and the
+#  real files are git-ignored.
+# ============================================================
+
+name = "feast-api"
+main = "src/index/worker.mjs"
+compatibility_date = "2026-09-14"
+
+# No workers_dev / route / custom_domains entry on purpose: this Worker is
+# not publicly reachable from this configuration. Production routing is not
+# changed by the migration foundation.
+
+[observability]
+enabled = true
+
+[vars]
+# Non-secret switches only. Secrets are set with `wrangler secret put` and
+# are never stored here or in app_settings.
+ENVIRONMENT = "local"
+LOG_LEVEL = "info"
+BUSINESS_TIMEZONE = "Asia/Makassar"
+# Hard ceiling for the legacy 6 MiB base64 upload paths during the
+# compatibility phase. Matches functions/api/rpc.js MAX_BODY_BYTES.
+MAX_RPC_BODY_BYTES = "6291456"
+SESSION_TTL_SEC = "21600"
+PASSWORD_HASH_ITERATIONS = "50000"
+LOGIN_RATE_LIMIT = "12"
+LOGIN_RATE_WINDOW_SEC = "300"
+# Local wrangler dev is normally HTTP; staging/production must set Secure.
+COOKIE_SECURE = "false"
+
+# ---------------------------------------------------------------------
+# D1 — the relational source of truth. Local only in this file.
+# ---------------------------------------------------------------------
+[[d1_databases]]
+binding = "DB"
+database_name = "feast_api_dev"
+# No database_id: with --local, wrangler creates a local SQLite file and
+# never resolves a remote database.
+migrations_dir = "migrations"
+
+# ---------------------------------------------------------------------
+# R2 — private file storage. Never public, ever.
+# ---------------------------------------------------------------------
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "feast-files-dev"
+preview_bucket_name = "feast-files-dev-preview"
+
+# ---------------------------------------------------------------------
+# Queues — producer and consumer bindings.
+# ---------------------------------------------------------------------
+[[queues.producers]]
+binding = "JOBS"
+queue = "feast-jobs-dev"
+
+[[queues.consumers]]
+queue = "feast-jobs-dev"
+max_batch_size = 10
+max_batch_timeout = 5
+max_retries = 3
+dead_letter_queue = "feast-jobs-dev-dlq"
+
+[[queues.producers]]
+binding = "JOBS_DLQ"
+queue = "feast-jobs-dev-dlq"
+
+# ---------------------------------------------------------------------
+# KV — optional, non-authoritative cache only. Not a source of truth.
+# ---------------------------------------------------------------------
+[[kv_namespaces]]
+binding = "CACHE"
+# No id: local KV is emulated locally.
+
+# ---------------------------------------------------------------------
+# Cron — UTC. All business calculations use Asia/Makassar.
+# Handlers must be safe when invoked more than once.
+# ---------------------------------------------------------------------
+[triggers]
+crons = ["*/15 * * * *", "7 3 * * *"]
+
+# ---------------------------------------------------------------------
+# Secrets (names only; set with `wrangler secret put <NAME>`):
+#   (D1 sessions are opaque random cookies; no user/session claims are signed
+#    into the cookie, so there is no session signing secret.)
+#   VAPID_PRIVATE_JWK      — Web Push private key (JSON JWK)
+#   VAPID_MAILTO           — Web Push `sub` contact
+#   IMPORT_SIGNING_KEY     — authenticates ops/data-migration uploads
+# ---------------------------------------------------------------------

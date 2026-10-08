@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+    @font-face {
+        font-family: 'Montserrat';
+        src: url('{{ assets_dir }}/fonts/Montserrat-Regular.ttf');
+        font-weight: 400;
+    }
+    @font-face {
+        font-family: 'Montserrat';
+        src: url('{{ assets_dir }}/fonts/Montserrat-Medium.ttf');
+        font-weight: 500;
+    }
+    @font-face {
+        font-family: 'Montserrat';
+        src: url('{{ assets_dir }}/fonts/Montserrat-SemiBold.ttf');
+        font-weight: 600;
+    }
+    @font-face {
+        font-family: 'Montserrat';
+        src: url('{{ assets_dir }}/fonts/Montserrat-Bold.ttf');
+        font-weight: 700;
+    }
+
+    @page {
+        size: 297mm 210mm;
+        margin: 0;
+    }
+
+    :root {
+        --brown: #422F1E;
+        --tan: #E8D3AB;
+        --white: #FFFFFF;
+        --black: #000000;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+        margin: 0;
+        padding: 0;
+        font-family: 'Montserrat', sans-serif;
+        color: var(--black);
+        -weasy-font-language-override: none;
+    }
+
+    .sheet {
+        width: 297mm;
+        height: 210mm;
+        padding: 18.9mm 50.7mm 18.8mm 50.7mm;
+    }
+
+    /* ---------- Title bar ---------- */
+    .title-bar {
+        background: var(--tan);
+        height: 12.3mm;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 700;
+        font-size: 9.2pt;
+        font-family: 'Liberation Sans', 'Arimo', Arial, sans-serif;
+        color: var(--black);
+    }
+
+    /* ---------- Outer bordered box ---------- */
+    .content-box {
+        border: 0.9pt solid var(--black);
+        border-top: none;
+    }
+
+    /* ---------- Logo header bar ---------- */
+    .logo-bar {
+        background: var(--brown);
+        height: 14.4mm;
+        display: flex;
+        align-items: center;
+        padding-left: 2.5pt;
+        overflow: hidden;
+    }
+    .logo-bar img {
+        height: 13.9mm;
+        width: 122.2mm;
+    }
+
+    /* ---------- Info section ---------- */
+    .info-section {
+        padding: 4.5mm 3mm 3.6mm 3mm;
+    }
+    .slip-title {
+        text-align: center;
+        font-weight: 700;
+        font-size: 9.2pt;
+        margin-bottom: 3.6mm;
+    }
+    table.info-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 7.4pt;
+    }
+    table.info-table td {
+        padding: 1.3mm 0;
+        white-space: nowrap;
+    }
+    table.info-table td.label { width: 11%; }
+    table.info-table td.value { width: 27%; padding-right: 6mm; }
+    table.info-table td.label2 { width: 9%; }
+    table.info-table td.value2 { width: 30%; }
+
+    /* ---------- Pay grid (Income / Deduction tables) ---------- */
+    table.pay-grid {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+        font-size: 7.4pt;
+        border-top: 0.75pt solid var(--black);
+    }
+    .pay-grid col.c-lbl-l { width: 27%; }
+    .pay-grid col.c-amt-l { width: 18%; }
+    .pay-grid col.c-gap   { width: 3%; }
+    .pay-grid col.c-lbl-r { width: 30%; }
+    .pay-grid col.c-amt-r { width: 22%; }
+
+    .pay-grid td {
+        padding: 1.55mm 3mm;
+        overflow: hidden;
+        white-space: nowrap;
+    }
+    .pay-grid td.amt { text-align: right; }
+    .pay-grid td.lbl { text-align: left; }
+    .pay-grid td.gap-cell { background: var(--white) !important; padding: 1.55mm 0; }
+
+    .row-header td { background: var(--brown); color: var(--white); font-weight: 700; }
+    .row-header td.head { text-align: center; }
+
+    .row-odd td { background: var(--tan); }
+    .row-even td { background: var(--white); }
+
+    .row-total td { background: var(--brown); color: var(--white); font-weight: 700; }
+    .row-spacer td { background: var(--white); padding: 0.9mm 3mm; }
+
+    /* ---------- Footer ---------- */
+    .footer-section {
+        display: flex;
+        justify-content: space-between;
+        padding: 4.2mm 3mm 5mm 3mm;
+        font-size: 7.4pt;
+        min-height: 27mm;
+    }
+    .footer-left { line-height: 1.7; }
+    .footer-right {
+        text-align: right;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+    }
+    .footer-right .sign-date { margin-bottom: 1mm; }
+    .footer-right img.signature {
+        height: 14.8mm;
+        width: 16.4mm;
+        margin: 0.5mm 0 0.5mm 0;
+    }
+    .footer-right .sign-name { font-weight: 400; }
+</style>
+</head>
+<body>
+<div class="sheet">
+    <div class="title-bar">{{ period }}</div>
+    <div class="content-box">
+        <div class="logo-bar">
+            <img src="{{ assets_dir }}/logo.png">
+        </div>
+
+        <div class="info-section">
+            <div class="slip-title">SLIP GAJI {{ month_name_upper }}</div>
+            <table class="info-table">
+                <tr>
+                    <td class="label">Nama</td>
+                    <td class="value">{{ nama }}</td>
+                    <td class="label2">Jabatan</td>
+                    <td class="value2">{{ jabatan }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Divisi</td>
+                    <td class="value">{{ divisi }}</td>
+                    <td class="label2">status</td>
+                    <td class="value2">{{ status }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Tanggal Bergabung</td>
+                    <td class="value">{{ tanggal_bergabung }}</td>
+                    <td class="label2">Lama Bekerja</td>
+                    <td class="value2">{{ lama_bekerja }}</td>
+                </tr>
+            </table>
+        </div>
+
+        <table class="pay-grid">
+            <colgroup>
+                <col class="c-lbl-l"><col class="c-amt-l"><col class="c-gap"><col class="c-lbl-r"><col class="c-amt-r">
+            </colgroup>
+            <tr class="row-header">
+                <td class="lbl head">Income</td>
+                <td class="amt head">Amount</td>
+                <td class="gap-cell"></td>
+                <td class="lbl head">Deduction</td>
+                <td class="amt head">Amount</td>
+            </tr>
+            {% for row in pay_rows %}
+            <tr class="{{ 'row-odd' if loop.index0 % 2 == 0 else 'row-even' }}">
+                <td class="lbl">{{ row.income_label }}</td>
+                <td class="amt">{{ row.income_amount }}</td>
+                <td class="gap-cell"></td>
+                <td class="lbl">{{ row.deduction_label }}</td>
+                <td class="amt">{{ row.deduction_amount }}</td>
+            </tr>
+            {% endfor %}
+            <tr class="row-total">
+                <td class="lbl">Income</td>
+                <td class="amt">{{ income_total }}</td>
+                <td class="gap-cell"></td>
+                <td class="lbl">Total Deduction</td>
+                <td class="amt">{{ deduction_total }}</td>
+            </tr>
+            <tr class="row-spacer">
+                <td></td><td></td><td class="gap-cell"></td><td></td><td></td>
+            </tr>
+            <tr class="row-total">
+                <td class="lbl">Jmlah Hari Kerja</td>
+                <td class="amt">{{ jumlah_hari_kerja }}</td>
+                <td class="gap-cell"></td>
+                <td class="lbl">Take Home Pay</td>
+                <td class="amt">{{ take_home_pay }}</td>
+            </tr>
+        </table>
+
+        <div class="footer-section">
+            <div class="footer-left">
+                Di Transfer Ke :<br>
+                {{ bank_nama }} - {{ bank_rekening }}<br>
+                {{ nama }}
+            </div>
+            <div class="footer-right">
+                <div class="sign-date">{{ lokasi }}, {{ tanggal_slip }}</div>
+                <img class="signature" src="{{ assets_dir }}/signature.png">
+                <div class="sign-name">{{ perusahaan }}</div>
+                <div class="sign-name">{{ penandatangan }}</div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,822 @@
+<script>
+    'use strict';
+    /* =========================================================
+       PAGE: DASHBOARD
+       ========================================================= */
+    function renderDashboard(main) {
+      const u = AppState.user;
+      const isEmployee = u.role === 'Employee';
+      main.innerHTML = `
+    <div class="page-head">
+      <div><h1>Selamat datang, ${escapeHtml(u.fullName.split(' ')[0])}</h1><div class="sub">${fmtDate(new Date())} &middot; ${ROLE_LABEL[u.role]} &middot; ${escapeHtml(u.department || '-')}</div></div>
+    </div>
+    <div id="dash-stats" class="grid grid-3" style="margin-bottom:var(--sp-7);"><div class="section-loader"><div class="spinner"></div></div></div>
+    <div class="grid grid-2">
+      <div class="card"><div class="card-head"><h3>${ic('approval')} ${isEmployee ? 'Pengajuan Saya yang Tertunda' : 'Pending Approvals'}</h3><button class="btn btn-ghost btn-sm" data-go="${isEmployee ? 'requests' : 'approvals'}">Lihat semua</button></div>
+        <div class="card-body" id="dash-approvals"><div class="section-loader"><div class="spinner"></div></div></div></div>
+      <div class="card"><div class="card-head"><h3>${ic('info')} Notifikasi Terbaru</h3></div>
+        <div class="card-body" id="dash-notif"><div class="section-loader"><div class="spinner"></div></div></div></div>
+    </div>`;
+      $$('[data-go]', main).forEach(el => el.onclick = () => navigate(el.dataset.go));
+
+      DashboardService.get().then(d => {
+        const todayRec = d.todayRecord || null;
+        const todayCode = d.todayShiftCode || null;
+        const todayShiftLabel = !todayCode ? 'Tidak Terjadwal' : isOffShiftCode(todayCode) ? 'Libur' : todayCode;
+        const pendingItems = d.pendingItems || [];
+        PENDING_COUNT = isEmployee ? 0 : (d.pendingCount || 0);
+        updateNotifDot();
+
+        const statCards = [
+          `<div class="card stat-card"><div class="top"><span class="label">Status Hari Ini</span><div class="icon-badge" style="background:var(--c-success-100);color:var(--c-success);">${ic('attendance')}</div></div><div class="value" style="font-size:20px;">${todayRec ? todayRec.Status : 'Belum Clock-in'}</div><span class="delta up">On schedule</span></div>`,
+          `<div class="card stat-card"><div class="top"><span class="label">Shift Sekarang</span><div class="icon-badge" style="background:var(--c-info-100);color:var(--c-info);">${ic('clock')}</div></div><div class="value" style="font-size:20px;">${todayShiftLabel}</div></div>`,
+          `<div class="card stat-card"><div class="top"><span class="label">Persetujuan Tertunda</span><div class="icon-badge" style="background:var(--c-warning-100);color:var(--c-warning);">${ic('approval')}</div></div><div class="value">${pendingItems.length}</div><span class="text-2" style="font-size:12px;">Leave / Overtime / Correction</span></div>`,
+        ];
+        const statsEl = $('#dash-stats');
+        if (statsEl) statsEl.innerHTML = statCards.join('');
+
+        const apprEl = $('#dash-approvals');
+        if (apprEl) {
+          apprEl.innerHTML = `<ul class="timeline">${pendingItems.slice(0, 4).map(r => `<li><div class="dot"></div><div><div class="t">${r.Type}${isEmployee ? '' : ' &middot; ' + escapeHtml(r.EmployeeName || r.RequestID)}</div><div class="d">${escapeHtml(r.Reason || '')} &middot; diajukan ${fmtDate(r.DateSubmitted)}</div></div></li>`).join('') || '<div class="text-2">Tidak ada persetujuan tertunda.</div>'
+            }</ul>`;
+        }
+        const notifEl = $('#dash-notif');
+        function renderNotifs(list) {
+          if (!notifEl) return;
+          notifEl.innerHTML = list.length
+            ? `<ul class="timeline">${list.map(n => `<li class="notif-item" data-announcement-id="${escapeHtml(n.announcementId||'')}" data-route="${escapeHtml(n.route||'')}" style="${n.announcementId?'cursor:pointer;':''}"><div class="dot"></div><div><div class="t">${ic(n.icon||'info')} ${escapeHtml(n.text)}</div><div class="d">${timeAgo(n.time)}</div></div></li>`).join('')}</ul>`
+            : '<div class="text-2">Belum ada notifikasi.</div>';
+          $$('.notif-item', notifEl).forEach(li=>{
+            li.onclick=()=>{
+              const annId=li.dataset.announcementId;
+              if(annId){
+                AnnouncementService.get(annId).then(ann=>{
+                  Modal.open({title:ann.Title, size:'md', bodyHtml:`<div style="line-height:1.7; font-size:13px;">${ann.BodyHtml||''}</div><div class="text-2" style="font-size:11px;margin-top:12px;">${ann.Audience==='ALL'?'Semua':(()=>{try{return JSON.parse(ann.Audience).join(', ')}catch(e){return escapeHtml(ann.Audience)}})()} · ${ann.ExpiresAt?'Kadaluarsa '+fmtDate(ann.ExpiresAt):'Tanpa kadaluarsa'} · oleh ${escapeHtml(ann.AuthorName||ann.Author)}</div>`, actions:[{label:'Tutup',cls:'btn-outline'}]});
+                  AnnouncementService.markRead(annId).then(()=>{ refreshAnnouncementBadge(); cacheBust('ann:'); cacheBust('notifs'); }).catch(()=>{});
+                }).catch(err=>Toast.show('error',err.message));
+                return;
+              }
+              const route=li.dataset.route;
+              if(route) navigate(route);
+            };
+          });
+        }
+        if (notifEl) {
+          if (Array.isArray(d.notifications)) {
+            renderNotifs(d.notifications);
+          } else {
+            DashboardService.notifications().then(renderNotifs).catch(() => {
+              if (notifEl) notifEl.innerHTML = '<div class="text-2">Belum ada notifikasi.</div>';
+            });
+          }
+        }
+        renderSidebar();
+      }).catch(err => Toast.show('error', err.message));
+    }
+
+
+    function renderAnnouncements(main){
+      main.innerHTML = `<div class="page-head"><div><h1>Pengumuman</h1><div class="sub">Info terbaru dari admin</div></div></div><div class="card"><div id="ann-list"><div class="section-loader"><div class="spinner"></div></div></div></div>`;
+      const cont = $('#ann-list');
+      AnnouncementService.list().then(list=>{
+        if(!list.length){ cont.innerHTML='<div class="dt-empty">'+ic('announcement')+'<div>Belum ada pengumuman.</div></div>'; return; }
+        cont.innerHTML = list.map(a=> `<div class="card ann-card" data-ann-id="${a.AnnouncementID}" style="margin-bottom:var(--sp-4); border-left:3px solid ${a.Read?'var(--c-border)':'var(--c-primary)'}; cursor:pointer; ${a.Read?'':'background:var(--c-primary-100);'}">
+          <div class="card-head"><h3 style="${a.Read?'':'font-weight:700;'}">${!a.Read?'<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c-primary);margin-right:6px;"></span>':''}${escapeHtml(a.Title)} ${!a.Read?'<span class="badge badge-success" style="margin-left:6px;">Baru</span>':''}</h3><span class="badge badge-info">${a.Audience==='ALL'?'Semua':(()=>{try{return JSON.parse(a.Audience).join(', ')}catch(e){return escapeHtml(a.Audience)}})()}</span></div>
+          <div class="card-body"><div style="line-height:1.7; font-size:13px;">${a.BodyHtml||''}</div><div class="text-2" style="font-size:11px;margin-top:10px;">${a.PublishedAt?fmtDateTime(a.PublishedAt):fmtDateTime(a.CreatedAt)} · oleh ${escapeHtml(a.AuthorName||a.Author)} ${a.ExpiresAt?'· Kadaluarsa '+fmtDate(a.ExpiresAt):''}</div></div>
+        </div>`).join('');
+        $$('.ann-card', cont).forEach(card=>{
+          card.onclick=()=>{
+            const id=card.dataset.annId;
+            const ann=list.find(x=>x.AnnouncementID===id);
+            if(!ann) return;
+            Modal.open({title:ann.Title, size:'md', bodyHtml:`<div style="line-height:1.7;">${ann.BodyHtml||''}</div><div class="text-2" style="font-size:11px;margin-top:12px;">${ann.Audience==='ALL'?'Semua':(()=>{try{return JSON.parse(ann.Audience).join(', ')}catch(e){return escapeHtml(ann.Audience)}})()} · ${ann.ExpiresAt?'Kadaluarsa '+fmtDate(ann.ExpiresAt):'Tanpa kadaluarsa'} · oleh ${escapeHtml(ann.AuthorName||ann.Author)}</div>`, actions:[{label:'Tutup',cls:'btn-outline'}]});
+            if(!ann.Read){
+              AnnouncementService.markRead(id).then(()=>{ ann.Read=true; card.style.borderLeftColor='var(--c-border)'; card.style.background=''; const badge=card.querySelector('.badge-success'); if(badge) badge.remove(); const dot=card.querySelector('span[style*="background:var(--c-primary)"]'); if(dot) dot.remove(); refreshAnnouncementBadge(); cacheBust('ann:'); }).catch(()=>{});
+            }
+          };
+        });
+      }).catch(err=>{ cont.innerHTML=`<div class="text-2">Gagal memuat: ${escapeHtml(err.message)}</div>`; });
+    }
+
+    /* =========================================================
+       PAGE: ATTENDANCE
+       ========================================================= */
+    function renderAttendance(main) {
+      const isEmployee = AppState.user.role === 'Employee';
+      const historyStatusBadge = (r) => {
+        if (r.status === 'On Time') return '<span class="badge badge-success">On Time</span>';
+        if (r.status === 'Late') {
+          let label = `Late · ${r.lateMin || 0}m`;
+          if (r.earlyMin) label += ` · Pulang awal ${r.earlyMin}m`;
+          return `<span class="badge badge-warning">${label}</span>`;
+        }
+        if (r.status === 'Early Leave') return `<span class="badge badge-warning">Early Leave · ${r.earlyMin || 0}m</span>`;
+        if (r.status === 'Incomplete') return '<span class="badge badge-danger">Incomplete</span>';
+        return `<span class="badge badge-neutral">${r.status}</span>`;
+      };
+      const historyGpsBadge = (r) => !r.checkIn ? '<span class="text-2">—</span>'
+        : (r.gps === 'Valid' ? '<span class="badge badge-success">Valid</span>' : '<span class="badge badge-danger">Rejected</span>');
+      main.innerHTML = `
+    <div class="page-head"><div><h1>Attendance</h1><div class="sub">Rekam kehadiran berbasis GPS</div></div></div>
+    <div class="grid grid-2" style="margin-bottom:var(--sp-7);align-items:stretch;">
+      <div class="card gps-panel">
+        <div class="radar"><div class="pulse"></div><div class="ring"></div><div class="ring"></div><div class="ring"></div><div class="core">${ic('gps')}</div></div>
+        <div class="gps-info">
+          <div class="status" id="gps-status">${ic('info')} Mendapatkan lokasi...</div>
+          <div class="text-2" id="loc-badge" style="font-size:14px;font-weight:600;margin-bottom:var(--sp-2);">Feast Uluwatu</div>
+          <div class="text-2 mono" style="font-size:11px;margin-bottom:var(--sp-3);">Lat: <span id="lat-val">--</span> &middot; Lng: <span id="lng-val">--</span> &middot; <span id="dist-val">--</span></div>
+          <div class="clock-display mono" id="live-clock">--:--:--</div>
+          <div class="text-2" style="font-size:12px;">${fmtDate(new Date())}</div>
+        </div>
+      </div>
+      <div class="card card-pad" style="display:flex;flex-direction:column;">
+        <h3 style="margin-bottom:var(--sp-4);">Aksi Kehadiran</h3>
+        <div style="display:flex;gap:var(--sp-3);margin-top:auto;">
+          <button class="btn btn-primary btn-block" id="btn-checkin" disabled>${ic('checkin')}<span>Clock In</span></button>
+          <button class="btn btn-outline btn-block" id="btn-checkout" disabled>${ic('checkout')}<span>Clock Out</span></button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>${ic('attendance')} Riwayat Kehadiran ${isEmployee ? 'Saya' : 'Tim'}</h3></div>
+      <div id="att-table"></div>
+    </div>`;
+      const clockEl = $('#live-clock');
+      const tick = () => clockEl.textContent = fmtClock(new Date());
+      tick(); const timer = setInterval(tick, 1000);
+      const obs = new MutationObserver(() => {
+        if (!document.body.contains(clockEl)) {
+          clearInterval(timer);
+          if (gpsWatchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(gpsWatchId);
+        }
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+
+      let currentCoords = null;
+      let gpsReady = false;
+      let gpsWatchId = null;
+      let lastFetchedAddressCoords = null;
+      let officeCfgReady = false;
+      let officeCfg = { lat: -8.8305, lng: 115.0870, radiusM: 100 };
+      const statusEl = $('#gps-status');
+      const locBadgeEl = $('#loc-badge');
+      const latValEl = $('#lat-val');
+      const lngValEl = $('#lng-val');
+      const distValEl = $('#dist-val');
+
+      function calcDistance(lat1, lng1, lat2, lng2) {
+        const R = 6371000;
+        const toRad = d => d * Math.PI / 180;
+        const dLat = toRad(lat2 - lat1);
+        const dLng = toRad(lng2 - lng1);
+        const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      AttendanceService.locationConfig().then(cfg => {
+        if (cfg && typeof cfg.radiusM === 'number') officeCfg = { lat: Number(cfg.officeLat), lng: Number(cfg.officeLng), radiusM: Number(cfg.radiusM) };
+        officeCfgReady = true;
+        applyAreaState();
+      }).catch(() => { officeCfgReady = true; applyAreaState(); });
+
+      function applyAreaState() {
+        if (!gpsReady || !currentCoords || !officeCfgReady) return;
+        latValEl.innerText = currentCoords.lat.toFixed(5);
+        lngValEl.innerText = currentCoords.lng.toFixed(5);
+        const dist = calcDistance(currentCoords.lat, currentCoords.lng, officeCfg.lat, officeCfg.lng);
+        distValEl.innerText = Math.round(dist) + 'm';
+        const inArea = dist <= officeCfg.radiusM;
+        $('#btn-checkin').disabled = !inArea; $('#btn-checkout').disabled = !inArea;
+        if (inArea) {
+          statusEl.className = 'status ok'; statusEl.innerHTML = ic('success') + ' Lokasi diperoleh';
+        } else {
+          statusEl.className = 'status bad'; statusEl.innerHTML = ic('error') + ' Di luar area Feast &mdash; clock in/out dinonaktifkan';
+        }
+        if (dist <= officeCfg.radiusM) {
+          locBadgeEl.innerText = 'Feast Uluwatu';
+          lastFetchedAddressCoords = null;
+        } else {
+          let shouldFetch = false;
+          if (!lastFetchedAddressCoords) {
+            shouldFetch = true;
+          } else {
+            const moved = calcDistance(currentCoords.lat, currentCoords.lng, lastFetchedAddressCoords.lat, lastFetchedAddressCoords.lng);
+            if (moved > 200) shouldFetch = true;
+          }
+          if (shouldFetch) {
+            lastFetchedAddressCoords = { lat: currentCoords.lat, lng: currentCoords.lng };
+            locBadgeEl.innerText = 'Mendeteksi lokasi...';
+            fetch('https:/' + '/nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + currentCoords.lat + '&lon=' + currentCoords.lng)
+              .then(res => res.json())
+              .then(data => {
+                if (data && data.address) {
+                  const locName = data.address.village || data.address.suburb || data.address.city_district || data.address.city || data.address.town || 'Luar Area';
+                  locBadgeEl.innerText = locName.length > 25 ? locName.substring(0, 22) + '...' : locName;
+                } else {
+                  locBadgeEl.innerText = 'Luar Area';
+                }
+              })
+              .catch(() => { locBadgeEl.innerText = 'Luar Area'; });
+          }
+        }
+      }
+
+      function startGps() {
+        if (!navigator.geolocation) {
+          statusEl.className = 'status bad'; statusEl.innerHTML = ic('error') + ' Geolocation tidak didukung browser ini';
+          return;
+        }
+        setTimeout(() => {
+          if (!gpsReady) {
+            statusEl.className = 'status bad';
+            statusEl.innerHTML = ic('error') + ' GPS lambat terdeteksi. Coba refresh halaman.';
+          }
+        }, 15000);
+        gpsWatchId = navigator.geolocation.watchPosition(
+          pos => {
+            currentCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+            gpsReady = true;
+            applyAreaState();
+          },
+          () => {
+            statusEl.className = 'status bad'; statusEl.innerHTML = ic('error') + ' Gagal mendapatkan lokasi';
+          },
+          { enableHighAccuracy: true, timeout: 10000 }
+        );
+      }
+      startGps();
+
+      function readFileAsDataUrl(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error('Gagal membaca file foto.'));
+          reader.readAsDataURL(file);
+        });
+      }
+      function processSelfie(dataUri, coords, qrText, opts) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => {
+            try {
+              if (!img.width || !img.height) { reject(new Error('Foto kamera tidak terbaca. Ambil ulang foto Anda.')); return; }
+              const TW = 800, TH = 600;
+              const scale = Math.max(TW / img.width, TH / img.height);
+              const sw = Math.min(img.width, TW / scale);
+              const sh = Math.min(img.height, TH / scale);
+              const sx = (img.width - sw) / 2;
+              const sy = (img.height - sh) / 2;
+              const burnBar = !(opts && opts.burnBar === false);
+              const barH = Math.max(120, Math.round(TH * 0.18));
+              const cv = document.createElement('canvas');
+              cv.width = TW; cv.height = burnBar ? TH + barH : TH;
+              const ctx = cv.getContext('2d');
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, cv.width, cv.height);
+              ctx.drawImage(img, sx, sy, sw, sh, 0, 0, TW, TH);
+              if (burnBar) {
+                ctx.fillStyle = '#2F5D50';
+                ctx.fillRect(0, TH, TW, barH);
+                const p = n => String(n).padStart(2, '0');
+                const now = new Date();
+                const dateStr = now.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][now.getMonth()] + ' ' + now.getFullYear();
+                const timeStr = p(now.getHours()) + ':' + p(now.getMinutes());
+                const u = AppState.user || {};
+                const nameStr = (u.fullName || u.username || 'Pegawai').toUpperCase() + (u.employeeId ? ' (' + u.employeeId + ')' : '');
+                const latStr = 'lat : ' + coords.lat.toFixed(7) + ', lng : ' + coords.lng.toFixed(7);
+                let caption = 'Photo taken by Feast Attendance System';
+                const textX = 122;
+                const textW = TW - textX - 14;
+                ctx.textBaseline = 'alphabetic';
+                ctx.font = '500 12.5px sans-serif';
+                const fits = s => ctx.measureText(s).width <= textW;
+                if (!fits(caption)) {
+                  caption = 'Photo taken by Feast Att System';
+                  if (!fits(caption)) caption = 'Photo taken by Feast';
+                }
+                const l1h = 21, l2h = 18, l3h = 18, l4h = 18;
+                const blockH = l1h + l2h + l3h + l4h;
+                const ty = TH + Math.max(8, (barH - blockH) / 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '700 15px sans-serif';
+                ctx.fillText(nameStr, textX, ty + 14);
+                ctx.font = '500 12.5px sans-serif';
+                ctx.fillText(dateStr + ' \u00b7 ' + timeStr, textX, ty + l1h + 13);
+                ctx.fillText(latStr, textX, ty + l1h + l2h + 13);
+                ctx.fillText(caption, textX, ty + l1h + l2h + l3h + 13);
+                if (qrText) {
+                  try {
+                    const qr = qrcode(0, 'L');
+                    qr.addData(String(qrText));
+                    qr.make();
+                    const n = qr.getModuleCount();
+                    const qs = 96 / n;
+                    const qx = 12, qy = TH + (barH - 96) / 2;
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(qx - 4, qy - 4, 104, 104);
+                    ctx.fillStyle = '#000000';
+                    for (let r = 0; r < n; r++) {
+                      for (let c = 0; c < n; c++) {
+                        if (qr.isDark(r, c)) ctx.fillRect(Math.round(qx + c * qs), Math.round(qy + r * qs), Math.ceil(qs), Math.ceil(qs));
+                      }
+                    }
+                  } catch (e) { /* QR gagal render — teks tetap tampil */ }
+                }
+              }
+              let out = cv.toDataURL('image/jpeg', 0.85);
+              if (!out || out.length < 64) out = cv.toDataURL('image/png');
+              if (!out || out.length < 64) { reject(new Error('Gagal mengkonversi foto. Ambil ulang foto Anda.')); return; }
+              resolve({ dataUri: out });
+            } catch (e) { reject(new Error('Gagal memproses foto.')); }
+          };
+          img.onerror = () => reject(new Error('Format foto kamera ini tidak didukung browser (HEIC/AVIF). Ubah format kamera ke JPEG (iPhone: Pengaturan → Kamera → Format → Paling Kompatibel) lalu coba lagi.'));
+          img.src = dataUri;
+        });
+      }
+
+      function openClockModal(mode) {
+        const isIn = mode === 'in';
+        let modalSelfie = null;
+        Modal.open({
+          title: isIn ? 'Konfirmasi Clock In' : 'Konfirmasi Clock Out',
+          size: 'md',
+          bodyHtml: `
+        <div class="text-2" style="font-size:12px;margin-bottom:var(--sp-4);">Ambil selfie sebagai bukti kehadiran. Lokasi &amp; radius diverifikasi saat submit.</div>
+        <input type="file" accept="image/*" capture="user" id="cm-selfie-input" hidden>
+        <div id="cm-preview" class="selfie-preview" style="height:200px;">${ic('camera')}<span class="text-2">Belum ada foto</span></div>
+        <button class="btn btn-outline btn-block" id="cm-btn-photo" style="margin-top:var(--sp-3);">${ic('camera')}<span>Ambil Foto</span></button>
+        <div class="text-2" id="cm-hint" style="font-size:11px;margin-top:var(--sp-2);">Selfie wajib diambil sebelum submit.</div>
+        <div class="field" style="margin-top:var(--sp-4);"><label>Keterangan (opsional)</label><textarea class="input" id="cm-note" rows="3" maxlength="500" placeholder="Catatan untuk absensi ini..."></textarea></div>`,
+          actions: [
+            { label: 'Batal', cls: 'btn-outline' },
+            { label: isIn ? 'Submit Clock In' : 'Submit Clock Out', cls: 'btn-primary', close: false, onClick: (btn) => {
+              if (!modalSelfie) { Toast.show('error', 'Selfie wajib diambil sebelum submit.'); return; }
+              const submitBtn = btn || $$('#modal-foot button').pop();
+              if (!submitBtn) return;
+              const note = $('#cm-note') ? $('#cm-note').value.trim() : '';
+              const restore = setBtnLoading(submitBtn, true, '<div class="spinner"></div><span>Mengirim...</span>');
+              const service = isIn ? AttendanceService.checkIn : AttendanceService.checkOut;
+              service(currentCoords.lat, currentCoords.lng, modalSelfie.dataUri, note).then(res => {
+                Modal.close();
+                const lateMsg = res.lateMin > 0 ? ' · telat ' + res.lateMin + ' menit' : '';
+                Toast.show('success', (isIn ? 'Clock-in' : 'Clock-out') + ' berhasil pukul ' + res.time + lateMsg);
+                if (res.photoSkipped) Toast.show('warning', (isIn ? 'Clock-in' : 'Clock-out') + ' tercatat, tapi foto gagal diupload: ' + (res.photoError || 'coba ulangi').toLowerCase() + '.');
+                if (res.attendanceId && isIn) {
+                  processSelfie(modalSelfie.rawDataUri, currentCoords, res.attendanceId)
+                    .then(out => AttendanceService.uploadCheckInSelfie(res.attendanceId, out.dataUri))
+                    .catch(() => {});
+                } else if (res.photoId && res.attendanceId) {
+                  processSelfie(modalSelfie.rawDataUri, currentCoords, res.photoId)
+                    .then(out => AttendanceService.updatePhoto(res.attendanceId, out.dataUri, isIn ? 'in' : 'out'))
+                    .catch(() => {});
+                }
+                loadHistory();
+              }).catch(err => {
+                restore();
+                Toast.show('error', err.message);
+              });
+            } }
+          ]
+        });
+        $('#cm-btn-photo').onclick = () => {
+          if (!gpsReady || !currentCoords) { Toast.show('error', 'Tunggu GPS siap terlebih dahulu.'); return; }
+          const input = $('#cm-selfie-input'); input.value = ''; input.click();
+        };
+        $('#cm-selfie-input').onchange = () => {
+          const f = $('#cm-selfie-input').files && $('#cm-selfie-input').files[0];
+          if (!f) return;
+          if (!currentCoords) { Toast.show('error', 'Lokasi belum tersedia. Ambil foto ulang.'); return; }
+          readFileAsDataUrl(f).then(dataUri => Promise.all([
+            processSelfie(dataUri, currentCoords),
+            processSelfie(dataUri, currentCoords, null, { burnBar: false })
+          ])).then(([out, cleanOut]) => {
+            modalSelfie = { dataUri: out.dataUri, rawDataUri: cleanOut.dataUri };
+            const prev = $('#cm-preview');
+            if (prev) prev.innerHTML = `<img src="${out.dataUri}" alt="Selfie">`;
+            const hint = $('#cm-hint'); if (hint) hint.innerHTML = 'Selfie siap &middot; diambil ' + fmtClock(new Date());
+          }).catch(err => Toast.show('error', err.message));
+        };
+      }
+
+      $('#btn-checkin').onclick = () => {
+        if (!currentCoords) { Toast.show('error', 'Lokasi belum tersedia.'); return; }
+        openClockModal('in');
+      };
+      $('#btn-checkout').onclick = () => {
+        if (!currentCoords) { Toast.show('error', 'Lokasi belum tersedia.'); return; }
+        openClockModal('out');
+      };
+
+      const tableEl = $('#att-table');
+      const photoCol = {
+        key: 'foto', label: 'Foto', render: r => (!r.checkInPhoto && !r.checkOutPhoto)
+          ? '<span class="text-2">—</span>'
+          : `<button class="btn btn-ghost btn-icon" data-photo="${r.id}" title="Lihat Foto">${ic('camera')}</button>`
+      };
+      const dt = DataTable(tableEl, {
+        columns: isEmployee ? [
+          { key: 'date', label: 'Tanggal', sortable: true, render: r => fmtDate(r.date) },
+          { key: 'shift', label: 'Shift' },
+          { key: 'checkIn', label: 'Clock In' },
+          { key: 'checkOut', label: 'Clock Out', render: r => r.checkOut || '<span class="text-2">—</span>' },
+          { key: 'status', label: 'Status', render: r => historyStatusBadge(r) },
+          { key: 'gps', label: 'GPS', render: r => historyGpsBadge(r) },
+          photoCol
+        ] : [
+          { key: 'employee', label: 'Karyawan', sortable: true },
+          { key: 'department', label: 'Departemen', sortable: true },
+          { key: 'date', label: 'Tanggal', sortable: true, render: r => fmtDate(r.date) },
+          { key: 'shift', label: 'Shift' },
+          { key: 'checkIn', label: 'Clock In' },
+          { key: 'checkOut', label: 'Clock Out', render: r => r.checkOut || '<span class="text-2">—</span>' },
+          { key: 'status', label: 'Status', render: r => historyStatusBadge(r) },
+          { key: 'gps', label: 'GPS', render: r => historyGpsBadge(r) },
+          photoCol
+        ],
+        data: [], loading: true, searchKeys: isEmployee ? ['shift', 'status'] : ['employee', 'department', 'status'], searchPlaceholder: 'Cari karyawan / departemen...',
+        afterRender() {
+          $$('[data-photo]', tableEl).forEach(b => b.onclick = () => openPhotoModal(b.dataset.photo));
+        }
+      });
+      function openPhotoModal(attId) {
+        AttendanceService.getPhoto(attId).then(p => {
+          const item = (src, label, note) => `<div><div class="text-2" style="font-size:11px;margin-bottom:var(--sp-2);">${label}</div>${src ? `<img src="${src}" style="width:100%;max-height:60vh;object-fit:contain;border-radius:var(--radius-md);display:block;box-shadow:var(--shadow-md);">` : '<div class="text-2">Tidak ada foto</div>'}${note ? `<div class="text-2" style="font-size:11px;margin-top:var(--sp-2);"><span style="font-weight:600;">Keterangan:</span> ${escapeHtml(note)}</div>` : ''}</div>`;
+          if (!p || (!p.checkIn && !p.checkOut)) { Toast.show('error', 'Tidak ada foto untuk data ini.'); return; }
+          Modal.open({
+            title: 'Foto Absensi', size: 'lg', bodyHtml: `<div class="grid grid-2" style="gap:var(--sp-4);">${item(p.checkIn, 'Clock In', p.checkInNote)}${item(p.checkOut, 'Clock Out', p.checkOutNote)}</div>`,
+            actions: [{ label: 'Tutup', cls: 'btn-outline' }]
+          });
+        }).catch(err => Toast.show('error', err.message));
+      }
+      function loadHistory() {
+        (isEmployee ? AttendanceService.myHistory() : AttendanceService.teamHistory())
+          .then(data => dt.setData(data)).catch(err => Toast.show('error', err.message));
+      }
+      loadHistory();
+    }
+
+
+    /* =========================================================
+       PAGE: EMPLOYEE DIRECTORY
+       ========================================================= */
+    function renderEmployees(main) {
+      const canEdit = ['Administrator'].includes(AppState.user.role);
+      main.innerHTML = `
+    <div class="page-head">
+      <div><h1>Employee Directory</h1><div class="sub">Kitchen, Bar, Floor, Administration, General</div></div>
+      <div class="page-head-actions">
+        ${canEdit ? `<button class="btn btn-outline" id="btn-bulk-import-emp">${ic('import')}<span>Bulk Import</span></button><button class="btn btn-primary" id="btn-add-emp">${ic('plus')}<span>Tambah Karyawan</span></button>` : ''}
+      </div>
+    </div>
+    <div class="card"><div id="emp-table"></div></div>`;
+      const tableEl = $('#emp-table');
+      let todayMap = {};
+      let deptList = [];
+      let posByDept = {};
+
+      const dt = DataTable(tableEl, {
+        columns: [
+          { key: 'fullName', label: 'Nama', sortable: true, render: r => `<div style="display:flex;align-items:center;gap:8px;"><div class="avatar" style="width:26px;height:26px;font-size:10px;background:var(--c-primary-100);color:var(--c-primary-600);">${initials(r.fullName)}</div><div><div style="font-weight:600;">${escapeHtml(r.fullName)}</div><div class="text-2" style="font-size:11px;">${escapeHtml(r.employeeNumber ?? '')}</div></div></div>` },
+          { key: 'department', label: 'Departemen', sortable: true, render: r => `<span class="badge badge-neutral">${escapeHtml(r.department ?? '')}</span>` },
+          { key: 'position', label: 'Posisi', sortable: true },
+          { key: 'hireDate', label: 'Tanggal Masuk', sortable: true, render: r => fmtDate(r.hireDate) },
+          { key: 'phone', label: 'Telepon' },
+          { key: 'employmentStatus', label: 'Status', render: r => r.active ? `<span class="badge badge-success">Aktif</span>` : `<span class="badge badge-danger">Resigned</span>` },
+          {
+            key: '_today', label: 'Status Hari Ini', render: r => {
+              if (!r.active) return `<span class="badge badge-neutral">—</span>`;
+              const code = todayMap[r.id];
+              if (!code) return `<span class="badge badge-neutral">Tidak Terjadwal</span>`;
+              if (isOffShiftCode(code)) return `<span class="badge badge-neutral">Libur</span>`;
+              return `<span class="badge badge-success">Kerja &middot; ${code}</span>`;
+            }
+          },
+          {
+            key: '_actions', label: '', render: r => `<div class="dt-row-actions">
+          <button class="btn btn-ghost btn-icon" data-view="${r.id}" title="Detail">${ic('search')}</button>
+          ${canEdit ? `<button class="btn btn-ghost btn-icon" data-edit="${r.id}" title="Edit">${ic('edit')}</button><button class="btn btn-ghost btn-icon" data-deactivate="${r.id}" title="Nonaktifkan">${ic('delete')}</button>` : ''}
+        </div>`}
+        ],
+        data: [], loading: true, searchKeys: ['fullName', 'department', 'position', 'employeeNumber'], searchPlaceholder: 'Cari nama / departemen / posisi...',
+        filters: `<select class="select" id="dept-filter" style="max-width:170px;"><option value="">Semua Departemen</option></select>`,
+        afterRender() {
+          $$('[data-view]', tableEl).forEach(b => b.onclick = () => openEmployeeDetail(b.dataset.view));
+          $$('[data-edit]', tableEl).forEach(b => b.onclick = () => openEmployeeForm(b.dataset.edit));
+          $$('[data-deactivate]', tableEl).forEach(b => b.onclick = () => {
+            const emp = EMP_BY_ID[b.dataset.deactivate];
+            Modal.confirm({
+              title: 'Nonaktifkan karyawan?', message: `${emp.fullName} akan dinonaktifkan dan kehilangan akses login.`, confirmLabel: 'Nonaktifkan', danger: true, onConfirm: (btn) => {
+                const restore = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div>');
+                setBtnLoading(btn, true, '<div class="spinner"></div><span>Menonaktifkan...</span>');
+                EmployeeService.deactivate(emp.id).then(() => { Toast.show('success', 'Karyawan dinonaktifkan.'); loadEmployees(); Modal.close(); }).catch(err => { Toast.show('error', err.message); restore(); setBtnLoading(btn, false); });
+              }
+            });
+          });
+        }
+      });
+
+      function loadEmployees() {
+        EmployeeService.list().then(data => dt.setData(data)).catch(err => Toast.show('error', err.message));
+      }
+      RosterService.todayMap().then(m => { todayMap = m; dt.refresh(); }).catch(() => { });
+      /* departments() and positions() are gated on the 'administration'
+         permission server-side (AdminService.gs requirePermission). Only an
+         Administrator holds it, so for every other role these were requests
+         that could only fail. They are used to populate the edit form, which
+         only Administrator can open, so gating here changes no behaviour. */
+      if (AppState.permissions.includes('administration')) {
+        AdminService.departments().then(rows => {
+          deptList = rows;
+          $('#dept-filter').innerHTML = `<option value="">Semua Departemen</option>` + rows.map(d => `<option>${d.name}</option>`).join('');
+        }).catch(() => { });
+        AdminService.positions().then(rows => {
+          posByDept = {};
+          rows.forEach(p => { (posByDept[p.department] = posByDept[p.department] || []).push(p.name); });
+        }).catch(() => { });
+      }
+      loadEmployees();
+
+      $('#dept-filter').onchange = (e) => {
+        const v = e.target.value;
+        dt.setData(v ? EMPLOYEE_CACHE.filter(x => x.department === v) : EMPLOYEE_CACHE);
+      };
+      if (canEdit) $('#btn-add-emp').onclick = () => openEmployeeForm(null);
+      if (canEdit) $('#btn-bulk-import-emp').onclick = () => openBulkImportForm();
+
+      function openBulkImportForm() {
+        Modal.open({
+          title: 'Bulk Import Karyawan', size: 'md', bodyHtml: `
+      <div class="field"><label>File Excel <span class="req">*</span></label><div class="grid grid-2" style="gap:var(--sp-2);"><input class="input" type="file" accept=".xlsx,.xls" id="bi-file"><button class="btn btn-outline" id="btn-bi-template" type="button">${ic('export')}<span>Unduh Template</span></button></div></div>
+      <div class="text-2" style="font-size:12px;">Kolom yang dibaca: Nama Lengkap, Departemen, Posisi, Tanggal Masuk, Telepon, Email, Buat Akun Login (Y/N), Role.</div>
+      <div id="bi-preview" style="margin-top:var(--sp-4);"></div>`,
+          actions: [{ label: 'Batal', cls: 'btn-outline' }, {
+            label: 'Import', cls: 'btn-primary', close: false, onClick: (btn) => {
+              const fileEl = $('#bi-file');
+              if (!fileEl.files || !fileEl.files[0]) { Toast.show('error', 'Pilih file Excel terlebih dahulu.'); return; }
+              const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Mengimpor...</span>');
+              parseEmployeeExcel(fileEl.files[0]).then(rows => {
+                if (!rows.length) { Toast.show('error', 'Tidak ada baris valid ditemukan (Nama Lengkap wajib diisi).'); restore(); return; }
+                return EmployeeService.bulkImport(rows).then(results => {
+                  Modal.close();
+                  const withLogin = results.filter(r => r.username);
+                  const loginList = withLogin.map(r => `<tr><td>${escapeHtml(r.fullName)}</td><td class="mono">${r.username}</td><td class="mono">${r.tempPassword}</td></tr>`).join('');
+                  Modal.open({
+                    title: results.length + ' Karyawan Diimport', size: 'md', bodyHtml: withLogin.length
+                      ? `<p class="text-2" style="font-size:12px;margin-bottom:var(--sp-4);">Sampaikan kredensial berikut ke masing-masing staf secara langsung — tidak dikirim otomatis.</p>
+                 <div class="dt-wrap"><table class="dt"><thead><tr><th>Nama</th><th>Username</th><th>Password Sementara</th></tr></thead><tbody>${loginList}</tbody></table></div>`
+                      : `<p>${results.length} karyawan berhasil ditambahkan tanpa akun login.</p>`,
+                    actions: [{ label: 'Tutup', cls: 'btn-outline' }]
+                  });
+                  loadEmployees();
+                });
+              }).catch(err => { Toast.show('error', err.message); restore(); });
+            }
+          }]
+        });
+        $('#btn-bi-template').onclick = () => downloadImportTemplate('employee').catch(err => Toast.show('error', err.message));
+        $('#bi-file').onchange = () => {
+          const f = $('#bi-file').files[0];
+          const prev = $('#bi-preview');
+          if (!f) { prev.innerHTML = ''; return; }
+          prev.innerHTML = `<span class="text-2" style="font-size:12px;">Membaca file...</span>`;
+          parseEmployeeExcel(f).then(rows => {
+            prev.innerHTML = rows.length
+              ? `<span class="badge badge-success">${rows.length} baris siap diimport</span>`
+              : `<span class="badge badge-danger">Tidak ada baris valid — cek kolom Nama Lengkap</span>`;
+          }).catch(err => { prev.innerHTML = `<span class="badge badge-danger">${escapeHtml(err.message)}</span>`; });
+        };
+      }
+
+      function openEmployeeDetail(id) {
+        const e = EMP_BY_ID[id];
+        Modal.open({
+          title: e.fullName, size: 'md', bodyHtml: `
+      <div class="grid grid-2" style="gap:var(--sp-4);">
+        <div><div class="text-2" style="font-size:11px;">Employee Number</div><div style="font-weight:600;">${e.employeeNumber}</div></div>
+        <div><div class="text-2" style="font-size:11px;">Status</div><div><span class="badge ${e.active ? 'badge-success' : 'badge-danger'}">${e.active ? 'Aktif' : 'Resigned'}</span></div></div>
+        <div><div class="text-2" style="font-size:11px;">Departemen</div><div style="font-weight:600;">${e.department}</div></div>
+        <div><div class="text-2" style="font-size:11px;">Posisi</div><div style="font-weight:600;">${e.position}</div></div>
+        <div><div class="text-2" style="font-size:11px;">Tanggal Masuk</div><div style="font-weight:600;">${fmtDate(e.hireDate)}</div></div>
+        <div><div class="text-2" style="font-size:11px;">Telepon</div><div style="font-weight:600;">${e.phone}</div></div>
+        <div style="grid-column:1/-1;"><div class="text-2" style="font-size:11px;">Email</div><div style="font-weight:600;">${e.email}</div></div>
+      </div>`, actions: [{ label: 'Tutup', cls: 'btn-outline' }]
+        });
+      }
+      function openEmployeeForm(id) {
+        const e = id ? EMP_BY_ID[id] : null;
+        const currentDept = e ? e.department : (deptList[0] ? deptList[0].name : '');
+        Modal.open({
+          title: e ? 'Edit Karyawan' : 'Tambah Karyawan', size: 'md', bodyHtml: `
+      <div class="field"><label>Nama Lengkap <span class="req">*</span></label><input class="input" id="mf-name" value="${e ? escapeHtml(e.fullName) : ''}"></div>
+      <div class="grid grid-2" style="gap:var(--sp-4);">
+        <div class="field"><label>Departemen</label><select class="select" id="mf-dept">${deptList.map(d => `<option ${currentDept === d.name ? 'selected' : ''}>${d.name}</option>`).join('')}</select></div>
+        <div class="field"><label>Posisi</label><select class="select" id="mf-pos">${(posByDept[currentDept] || []).map(p => `<option ${e && e.position === p ? 'selected' : ''}>${p}</option>`).join('')}</select></div>
+      </div>
+      <div class="field"><label>Nomor Telepon</label><input class="input" id="mf-phone" value="${e ? e.phone : ''}"></div>
+      <div class="field"><label>Email</label><input class="input" id="mf-email" value="${e ? e.email : ''}"></div>`,
+          actions: [{ label: 'Batal', cls: 'btn-outline' }, {
+            label: 'Simpan', cls: 'btn-primary', close: false, onClick: (btn) => {
+              const name = $('#mf-name').value.trim();
+              if (!name) { Toast.show('error', 'Nama wajib diisi.'); return; }
+              const patch = { fullName: name, department: $('#mf-dept').value, position: $('#mf-pos').value, phone: $('#mf-phone').value, email: $('#mf-email').value };
+              const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Menyimpan...</span>');
+              const req = e ? EmployeeService.update(e.id, patch) : EmployeeService.add(patch);
+              req.then(() => { Toast.show('success', e ? 'Data karyawan diperbarui.' : 'Karyawan baru ditambahkan.'); loadEmployees(); Modal.close(); })
+                .catch(err => { Toast.show('error', err.message); restore(); });
+            }
+          }]
+        });
+      }
+    }
+
+
+    /* =========================================================
+       PAGE: SHIFT ROSTER
+       ========================================================= */
+    function renderRoster(main) {
+      const { month, year } = AppState.rosterMonth;
+      const monthLabel = new Date(year, month, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+      const periodStart = new Date(year, month - 1, 26);
+      const periodEnd = new Date(year, month, 25);
+      const periodRange = fmtDate(periodStart) + ' — ' + fmtDate(periodEnd);
+      const canEdit = ['Administrator', 'Manager'].includes(AppState.user.role);
+      const isEmployee = AppState.user.role === 'Employee';
+      main.innerHTML = `
+    <div class="page-head">
+      <div><h1>${isEmployee ? 'Shift Saya' : 'Monthly Shift Roster'}</h1><div class="sub">${isEmployee ? 'Jadwal shift Anda' : 'Jadwal shift karyawan'} &middot; Periode ${periodRange}</div></div>
+      <div class="page-head-actions">
+        ${canEdit ? `<button class="btn btn-outline" id="btn-import-roster">${ic('import')}<span>Import Excel</span></button>` : ''}
+        ${canEdit ? `<button class="btn btn-primary" id="btn-publish-roster">${ic('success')}<span>Publish</span></button>` : ''}
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <div style="display:flex;align-items:center;gap:var(--sp-2);">
+          <button class="icon-btn" id="btn-prev-month" style="transform:rotate(180deg);">${ic('chevronRight')}</button>
+          <h3 style="min-width:150px;text-align:center;margin:0 var(--sp-1);">${monthLabel}</h3>
+          <button class="icon-btn" id="btn-next-month">${ic('chevronRight')}</button>
+        </div>
+      </div>
+      <div class="card-body" id="roster-body"><div class="section-loader"><div class="spinner"></div></div></div>
+    </div>`;
+      $('#btn-prev-month').onclick = () => { AppState.rosterMonth.month--; if (AppState.rosterMonth.month < 0) { AppState.rosterMonth.month = 11; AppState.rosterMonth.year--; } renderRoster(main); };
+      $('#btn-next-month').onclick = () => { AppState.rosterMonth.month++; if (AppState.rosterMonth.month > 11) { AppState.rosterMonth.month = 0; AppState.rosterMonth.year++; } renderRoster(main); };
+      if (canEdit) {
+        $('#btn-publish-roster').onclick = () => Modal.confirm({
+          title: 'Publikasikan roster?', message: 'Setelah dipublikasikan, roster menjadi read-only kecuali dibuka kembali oleh Administrator.', confirmLabel: 'Publikasikan', onConfirm: (btn) => {
+            const pubBtn = $('#btn-publish-roster');
+            const restoreRow = setBtnLoading(pubBtn, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Publish...</span>');
+            const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Publish...</span>');
+            RosterService.publish(month, year).then(res => {
+              let msg = 'Roster ' + monthLabel + ' dipublikasikan.';
+              const ls = res && res.leaveSummary;
+              if (ls && (ls.deducted || ls.refunded || ls.skippedByRequest)) {
+                msg += ' Cuti: potong ' + ls.deducted + ' hari, refund ' + ls.refunded + ', dilewati ' + ls.skippedByRequest + ' (sudah via request).';
+              }
+              Toast.show('success', msg); Modal.close();
+            }).catch(err => { Toast.show('error', err.message); restoreRow(); restore(); });
+          }
+        });
+        $('#btn-import-roster').onclick = () => openRosterImport(main);
+      }
+      RosterService.get(month, year).then(({ daysInPeriod, rows }) => {
+        const body = $('#roster-body');
+        if (!body) return;
+        if (isEmployee && rows.length === 0) {
+          body.innerHTML = `<div class="dt-empty">${ic('roster')}<div>Belum ada roster untuk Anda pada periode ini.</div></div>`;
+          return;
+        }
+        const colCls = c => ((c.isPrevMonth ? 'prev-month ' : '') + (c.isMonthStart ? 'month-start' : '')).trim();
+        const cols = Array.from({ length: daysInPeriod }).map((_, i) => {
+          const d = new Date(year, month - 1, 26 + i);
+          return { dayNum: d.getDate(), dateStr: isoDate(d.getFullYear(), d.getMonth(), d.getDate()), isPrevMonth: d.getMonth() !== month, isMonthStart: d.getDate() === 1 };
+        });
+        let head = `<th class="name-col">Nama Karyawan</th>` + cols.map(c => `<th class="${colCls(c)}" title="${c.dateStr}">${c.dayNum}</th>`).join('');
+        let bodyRows = rows.map(r => `<tr><td class="name-col">${escapeHtml(r.employee.fullName)}<div class="text-2" style="font-size:10px;font-weight:400;">${escapeHtml(r.employee.department ?? '')}</div></td>` +
+          cols.map((c, i) => {
+            const code = r.days[i + 1] || '';
+            return `<td class="shift-cell ${shiftClass(code)} ${colCls(c)}" data-emp="${escapeHtml(r.employee.id)}" data-day="${i + 1}" data-date="${c.dateStr}">${escapeHtml(code)}</td>`;
+          }).join('') + `</tr>`).join('');
+        body.innerHTML = `<div class="roster-scroll"><table class="roster"><thead><tr>${head}</tr></thead><tbody>${bodyRows}</tbody></table></div>
+      <div class="chip-row" style="margin-top:var(--sp-5);">
+        <span class="chip" style="background:var(--c-info-100);color:var(--c-info);border:none;">M — Morning</span>
+        <span class="chip" style="background:var(--c-secondary-100);color:var(--c-secondary-600);border:none;">MD — Afternoon</span>
+        <span class="chip" style="background:var(--c-primary-100);color:var(--c-primary-600);border:none;">E — Evening</span>
+        <span class="chip" style="background:var(--c-bg);color:var(--c-disabled);border:none;">OFF — Libur</span>
+      </div>`;
+        if (canEdit) {
+          $$('.shift-cell', body).forEach(td => td.onclick = () => openShiftPicker(td));
+        }
+      }).catch(err => Toast.show('error', err.message));
+
+      function openShiftPicker(td) {
+        AdminService.shifts().then(shifts => {
+          const codes = shifts.filter(s => s.active).map(s => s.code).concat(['OFF']);
+          Modal.open({
+            title: 'Ubah Shift', size: 'sm', bodyHtml: `<div class="chip-row">${codes.map(c => `<span class="chip picker-chip" data-code="${c}">${c}</span>`).join('')}</div>`,
+            actions: [{ label: 'Batal', cls: 'btn-outline' }]
+          });
+          $$('.picker-chip').forEach(chip => chip.onclick = () => {
+            if (chip.dataset.busy) return;
+            chip.dataset.busy = '1'; chip.style.opacity = '.5'; chip.style.pointerEvents = 'none';
+            const code = chip.dataset.code;
+            const dateStr = td.dataset.date;
+            RosterService.setShift(td.dataset.emp, dateStr, code).then(() => {
+              td.textContent = code === 'OFF' ? 'OFF' : code;
+              td.className = 'shift-cell ' + shiftClass(code);
+              Modal.close(); Toast.show('success', 'Shift diperbarui.');
+            }).catch(err => { Modal.close(); Toast.show('error', err.message); });
+          });
+        }).catch(err => Toast.show('error', err.message));
+      }
+
+      function parseRosterExcel(file, period) {
+        return loadXLSX().then(() => new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Gagal membaca file.'));
+          reader.onload = (e) => {
+            try {
+              const wb = readExcelWorkbook_(e.target.result, file);
+              const sheet = wb.Sheets[wb.SheetNames[0]];
+              const aoa = XLSX.utils.sheet_to_json(sheet, { defval: '', header: 1, cellDates: true });
+              const headerRow = aoa[0] || [];
+              let mo = AppState.rosterMonth.month, yr = AppState.rosterMonth.year;
+              if (period) {
+                const pm = /^(\d{4})-(\d{2})$/.exec(period);
+                if (pm) { yr = Number(pm[1]); mo = Number(pm[2]) - 1; }
+              }
+              const inRange = {};
+              for (let d = new Date(yr, mo - 1, 26); d.getTime() <= new Date(yr, mo, 25).getTime(); d.setDate(d.getDate() + 1)) {
+                inRange[isoDate(d.getFullYear(), d.getMonth(), d.getDate())] = true;
+              }
+              const dateCols = [];
+              headerRow.forEach((h, i) => {
+                if (i < 2) return;
+                let s = h instanceof Date ? isoDate(h.getFullYear(), h.getMonth(), h.getDate()) : String(h || '').trim();
+                if (inRange[s]) dateCols.push({ col: i, dateStr: s });
+              });
+              const empById = {}, empByNumber = {};
+              EMPLOYEE_CACHE.forEach(emp => { empById[emp.id] = emp; empByNumber[emp.employeeNumber] = emp; });
+              const rows = [];
+              aoa.slice(1).forEach(r => {
+                const empNum = String(r[1] ?? '').trim();
+                const emp = empNum ? (empById[empNum] || empByNumber[empNum]) : null;
+                if (!emp) return;
+                const shifts = {};
+                dateCols.forEach(dc => {
+                  const v = r[dc.col];
+                  const code = (v === undefined || v === null) ? '' : String(v).trim().toUpperCase();
+                  if (code) shifts[dc.dateStr] = code;
+                });
+                rows.push({ empNum: emp.id, shifts });
+              });
+              resolve(rows);
+            } catch (err) { reject(err); }
+          };
+          reader.readAsArrayBuffer(file);
+        }));
+      }
+
+      function openRosterImport(main) {
+        const periodVal = year + '-' + String(month + 1).padStart(2, '0');
+        Modal.open({
+          title: 'Import Roster (Excel)', size: 'md', bodyHtml: `
+        <div class="field"><label>Periode</label><input class="input" type="month" id="imp-rs-period" value="${periodVal}"></div>
+        <div class="field"><label>File Excel <span class="req">*</span></label><div class="grid grid-2" style="gap:var(--sp-2);"><input class="input" type="file" accept=".xlsx,.xls" id="imp-rs-file"><button class="btn btn-outline" id="btn-imp-rs-template" type="button">${ic('export')}<span>Unduh Template</span></button></div></div>
+        <div class="text-2" style="font-size:12px;">Format template: kolom A = Nama, kolom B = Emp ID, kolom berikutnya = tanggal (YYYY-MM-DD) berisi kode shift (M, MD, E, OFF, dll). Karyawan yang Emp ID-nya tidak cocok dengan data karyawan akan dilewati.</div>
+        <div id="imp-rs-preview" style="margin-top:var(--sp-4);"></div>`,
+          actions: [{ label: 'Batal', cls: 'btn-outline' }, {
+            label: 'Import', cls: 'btn-primary', close: false, onClick: (btn) => {
+              const period = $('#imp-rs-period').value;
+              const fileEl = $('#imp-rs-file');
+              if (!period) { Toast.show('error', 'Periode wajib diisi.'); return; }
+              if (!fileEl.files || !fileEl.files[0]) { Toast.show('error', 'Pilih file Excel terlebih dahulu.'); return; }
+              const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Mengimpor...</span>');
+              parseRosterExcel(fileEl.files[0], period).then(rows => {
+                if (!rows.length) { Toast.show('error', 'Tidak ada baris valid ditemukan (cek Emp ID cocok dengan data karyawan).'); restore(); return; }
+                return RosterService.importRoster(period, rows).then(res => {
+                  Toast.show('success', `Roster diimport: ${res.cells} sel dari ${res.employees} karyawan.` + (res.skipped && res.skipped.length ? ` Dilewati: ${res.skipped.join(', ')}` : ''));
+                  Modal.close();
+                  renderRoster(main);
+                });
+              }).catch(err => { Toast.show('error', err.message); restore(); });
+            }
+          }]
+        });
+        $('#btn-imp-rs-template').onclick = () => downloadImportTemplate('roster', $('#imp-rs-period').value).catch(err => Toast.show('error', err.message));
+        $('#imp-rs-file').onchange = () => {
+          const f = $('#imp-rs-file').files[0];
+          const prev = $('#imp-rs-preview');
+          if (!f) { prev.innerHTML = ''; return; }
+          prev.innerHTML = `<span class="text-2" style="font-size:12px;">Membaca file...</span>`;
+          parseRosterExcel(f, $('#imp-rs-period').value).then(rows => {
+            const totalCells = rows.reduce((s, r) => s + Object.keys(r.shifts).length, 0);
+            prev.innerHTML = rows.length
+              ? `<span class="badge badge-success">${rows.length} karyawan cocok, ${totalCells} sel shift siap diimport</span>`
+              : `<span class="badge badge-danger">Tidak ada baris cocok — cek kolom Emp ID</span>`;
+          }).catch(err => { prev.innerHTML = `<span class="badge badge-danger">${escapeHtml(err.message)}</span>`; });
+        };
+      }
+    }
+  </script>

@@ -1,0 +1,50 @@
+[
+  {
+    "EmployeeID": "EMP-A1B2C3D4",
+    "EmployeeNumber": "FU-1001",
+    "FullName": "Karyawan Satu",
+    "Nickname": "Satu",
+    "Department": "Dapur",
+    "Position": "Chef",
+    "HireDate": "2024-03-01",
+    "Phone": "+620000000001",
+    "Email": "employee1@fixture.invalid",
+    "Active": true
+  },
+  {
+    "EmployeeID": "EMP-B2C3D4E5",
+    "EmployeeNumber": "FU-1002",
+    "FullName": "Karyawan Dua",
+    "Nickname": "Dua",
+    "Department": "Layanan",
+    "Position": "Kasir",
+    "HireDate": "2024-07-15",
+    "Phone": "+620000000002",
+    "Email": "employee2@fixture.invalid",
+    "Active": true
+  },
+  {
+    "EmployeeID": "EMP-C3D4E5F6",
+    "EmployeeNumber": "FU-1003",
+    "FullName": "Karyawan Tiga",
+    "Nickname": "Tiga",
+    "Department": "Layanan",
+    "Position": "Kasir",
+    "HireDate": "2025-01-20",
+    "Phone": "+620000000003",
+    "Email": "employee3@fixture.invalid",
+    "Active": true
+  },
+  {
+    "EmployeeID": "EMP-D4E5F6A7",
+    "EmployeeNumber": "FU-1001",
+    "FullName": "Karyawan Empat",
+    "Nickname": "Empat",
+    "Department": "Dapur",
+    "Position": "Chef",
+    "HireDate": "2025-05-01",
+    "Phone": "+620000000009",
+    "Email": "employee9@fixture.invalid",
+    "Active": true
+  }
+]

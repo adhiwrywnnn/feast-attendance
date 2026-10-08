@@ -1,0 +1,74 @@
+[
+  {
+    "Key": "restaurant_lat",
+    "Value": -8.81
+  },
+  {
+    "Key": "restaurant_lng",
+    "Value": 115.12
+  },
+  {
+    "Key": "gps_radius_m",
+    "Value": "100"
+  },
+  {
+    "Key": "late_tolerance_min",
+    "Value": "5"
+  },
+  {
+    "Key": "leave_default_quota",
+    "Value": "12"
+  },
+  {
+    "Key": "auto_fill_enabled",
+    "Value": true
+  },
+  {
+    "Key": "auto_fill_codes",
+    "Value": "OFF,EXOFF,DC,PH,AL,UPL,ON"
+  },
+  {
+    "Key": "perf_trace",
+    "Value": "false"
+  },
+  {
+    "Key": "push_shared_secret",
+    "Value": "synthetic-push-secret-not-real-0001"
+  },
+  {
+    "Key": "edge_auth_secret",
+    "Value": "synthetic-edge-secret-not-real-0001"
+  },
+  {
+    "Key": "push_vapid_public_key",
+    "Value": "SYNTHETICVAPIDPUBLICKEY0000000000000000000000000000000000"
+  },
+  {
+    "Key": "push_enabled",
+    "Value": "true"
+  },
+  {
+    "Key": "payslip_perusahaan",
+    "Value": "Perusahaan Synthetic"
+  },
+  {
+    "Key": "payslip_lokasi",
+    "Value": "Lokasi Synthetic"
+  },
+  {
+    "Key": "attendance_selfie_folder_id",
+    "Value": "DRIVE-SYNTHETIC-FOLDER-SELFIE"
+  },
+  {
+    "Key": "drive_profile_folder_id",
+    "Value": "DRIVE-SYNTHETIC-FOLDER-PROFILE"
+  },
+  {
+    "Key": "payslip_logo_file_id",
+    "Value": "DRIVE-SYNTHETIC-LOGO-0001"
+  },
+  {
+    "Key": "payslip_signature_file_id",
+    "Value": "DRIVE-SYNTHETIC-SIGNATURE-0001"
+  }
+]

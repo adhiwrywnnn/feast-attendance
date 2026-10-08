@@ -1,0 +1,364 @@
+<script>
+    'use strict';
+    /* =========================================================
+       CLIENT-SIDE PAYSLIP PDF (Montserrat via pdf-lib + fontkit)
+       Replicates template.html (WeasyPrint) layout: 297x210mm.
+       Assets (fonts/logo/signature) come from GAS payslipPdfAssets.
+       Falls back to the server-rendered PDF if anything fails.
+       ========================================================= */
+    const PAYSLIP_INCOME = [['Gaji', 'Gaji'], ['Uang Makan', 'UangMakan'], ['Service Charge', 'ServiceCharge'], ['Overtime', 'Overtime'], ['Tunjangan JKN (4% Perusahaan)', 'TunjanganJKN'], ['Tunjangan JKK (0.54% Perusahaan)', 'TunjanganJKK'], ['Tunjangan JKM (0.3% Perusahaan)', 'TunjanganJKM'], ['Tunjangan JHT (3.7% Perusahaan)', 'TunjanganJHT'], ['Tunjangan JKP (0.07% Perusahaan)', 'TunjanganJKP']];
+
+    const PAYSLIP_DEDUCT = [['Premi JKN (4% Perusahaan)', 'PremiJKN'], ['Premi JKN (1% Karyawan)', 'PremiJKNKaryawan'], ['Premi JKK (0.54% Perusahaan)', 'PremiJKK'], ['Premi JKM (0.3% Perusahaan)', 'PremiJKM'], ['Premi JHT (3.7% Perusahaan)', 'PremiJHT'], ['Premi JHT (2% Karyawan)', 'PremiJHTKaryawan'], ['Premi JKP (0.07% Perusahaan)', 'PremiJKP'], ['PPH 21', 'PPH21'], ['Kasbon', 'Kasbon'], ['Terlambat', 'Terlambat']];
+
+    function pdfComponents_(data) {
+      const comps = (data && data.components) || [];
+      return {
+        income: comps.filter(c => c && c.type === 'income').map(c => [c.label, c.key]),
+        deduct: comps.filter(c => c && c.type === 'deduct').map(c => [c.label, c.key])
+      };
+    }
+
+    let payslipPdfAssetsCache_ = null;
+    let pdfLibPromise_ = null;
+
+    function pdfFmtNum_(v) { return (Number(v) || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function pdfFmtRate_(v) {
+      let s = (Number(v) || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+      if (s.indexOf(',') > -1) { s = s.replace(/0+$/, '').replace(/,$/, ''); }
+      return s;
+    }
+    function pdfNum_(v) {
+      if (v === undefined || v === null || v === '') return 0;
+      if (typeof v === 'number') return isNaN(v) ? 0 : v;
+      const s = String(v).trim().replace(/\s/g, '');
+      if (!s) return 0;
+      const hasDot = s.includes('.'), hasComma = s.includes(',');
+      let t;
+      if (hasDot && hasComma) t = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+      else if (hasComma) t = s.split(',').length > 2 ? s.replace(/,/g, '') : s.replace(',', '.');
+      else t = s;
+      return Number(t) || 0;
+    }
+
+    function pdfLoadScript_(src) {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = src;
+        s.onload = resolve;
+        s.onerror = () => reject(new Error('Gagal memuat ' + src));
+        document.head.appendChild(s);
+      });
+    }
+
+    function ensurePdfLib_() {
+      if (pdfLibPromise_) return pdfLibPromise_;
+      pdfLibPromise_ = Promise.all([
+        pdfLoadScript_('./vendor/pdf-lib.min.js').catch(() => pdfLoadScript_('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js')),
+        pdfLoadScript_('./vendor/fontkit.umd.min.js').catch(() => pdfLoadScript_('https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js'))
+      ]).then(() => {
+        if (!window.PDFLib) throw new Error('Pustaka PDF gagal dimuat.');
+        return window.PDFLib;
+      });
+      return pdfLibPromise_;
+    }
+
+    function getPayslipPdfAssets_() {
+      if (payslipPdfAssetsCache_) return Promise.resolve(payslipPdfAssetsCache_);
+      return PayrollService.pdfAssets().then(a => { payslipPdfAssetsCache_ = a; return a; });
+    }
+
+    function pdfFetchBytes_(url) {
+      if (typeof fetch !== 'function') return Promise.resolve(null);
+      return fetch(url).then(r => (r && r.ok) ? r.arrayBuffer().then(ab => new Uint8Array(ab)) : null).catch(() => null);
+    }
+
+    const PAYSLIP_BUNDLED_FONTS = [
+      './fonts/Montserrat-Regular.ttf',
+      './fonts/Montserrat-Medium.ttf',
+      './fonts/Montserrat-SemiBold.ttf',
+      './fonts/Montserrat-Bold.ttf'
+    ];
+
+    function pdfFetchBundledFonts_() {
+      return Promise.all(PAYSLIP_BUNDLED_FONTS.map(pdfFetchBytes_));
+    }
+
+    function pdfB64ToBytes_(b64) {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+
+    const C_BROWN = [0x42 / 255, 0x2F / 255, 0x1E / 255];
+    const C_TAN = [0xE8 / 255, 0xD3 / 255, 0xAB / 255];
+    const C_WHITE = [1, 1, 1];
+    const C_BLACK = [0, 0, 0];
+    const C_GRAY = [0x55 / 255, 0x55 / 255, 0x55 / 255];
+    const PT = 72 / 25.4;
+    const PAGE_W = 297 * PT, PAGE_H = 210 * PT;
+    const PAD_L = 50.7 * PT, PAD_T = 18.9 * PT;
+    const CW = PAGE_W - PAD_L - 50.7 * PT;
+
+    function pdfColors_(c, PDFLib) { return PDFLib.rgb(c[0], c[1], c[2]); }
+
+    function pdfBaseline_(font, size, boxTop, boxH) {
+      const f = font.font;
+      const asc = (f && f.ascender) ? f.ascender / 1000 : 0.8;
+      const lh = font.heightAtSize(size);
+      return PAGE_H - boxTop - (boxH - lh) / 2 - size * asc;
+    }
+
+    async function renderPayslipPdf(PDFLib, data, assets) {
+      const fontkit = window.fontkit;
+      const doc = await PDFLib.PDFDocument.create();
+      if (fontkit) doc.registerFontkit(fontkit);
+
+      const embedOne = async (asset) => {
+        if (!asset || !asset.base64) return null;
+        try {
+          const bytes = pdfB64ToBytes_(asset.base64);
+          const isWoff2 = (asset.mime || '').includes('woff2');
+          if (!isWoff2) {
+            try { return await doc.embedFont(bytes, { subset: true }); } catch (e) { /* fall through to full embed */ }
+          }
+          return await doc.embedFont(bytes, { subset: false });
+        } catch (e) { return null; }
+      };
+      const bundledFonts = await pdfFetchBundledFonts_();
+      const embedBytes = async (bytes) => {
+        if (!bytes || !bytes.length) return null;
+        try { return await doc.embedFont(bytes, { subset: true }); } catch (e) { return null; }
+      };
+      const fRegular = (await embedBytes(bundledFonts[0])) || (await embedOne(assets && assets.fontRegular));
+      const fMedium = (await embedBytes(bundledFonts[1])) || (await embedOne(assets && assets.fontMedium));
+      const fSemi = (await embedBytes(bundledFonts[2])) || (await embedOne(assets && assets.fontSemibold));
+      const fBold = (await embedBytes(bundledFonts[3])) || (await embedOne(assets && assets.fontBold));
+      const stdReg = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
+      const stdBold = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+      const F = {
+        regular: fRegular || fMedium || fSemi || fBold || stdReg,
+        medium: fMedium || fRegular || stdReg,
+        semibold: fSemi || fBold || fRegular || stdBold,
+        bold: fBold || fSemi || fMedium || stdBold
+      };
+
+      let logoImg = null, sigImg = null;
+      const embedImg = async (asset) => {
+        if (!asset || !asset.base64) return null;
+        try {
+          const bytes = pdfB64ToBytes_(asset.base64);
+          return (asset.mime || '').includes('png') ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+        } catch (e) { return null; }
+      };
+      logoImg = await embedImg(assets && assets.logo);
+      sigImg = await embedImg(assets && assets.signature);
+
+      const page = doc.addPage([PAGE_W, PAGE_H]);
+      const slip = data.slip || {};
+      const emp = data.emp || {};
+      const st = data.settings || {};
+      const W = pdfColors_(C_WHITE, PDFLib), B = pdfColors_(C_BLACK, PDFLib),
+            BROWN = pdfColors_(C_BROWN, PDFLib), TAN = pdfColors_(C_TAN, PDFLib), GRAY = pdfColors_(C_GRAY, PDFLib);
+
+      const drawText = (text, font, size, x, baseline, color, alignRight) => {
+        const w = font.widthOfTextAtSize(text, size);
+        page.drawText(text, { x: alignRight ? x - w : x, y: baseline, size, font, color: color || B });
+        return w;
+      };
+      const drawCentered = (text, font, size, cx, boxTop, boxH, color) => {
+        const w = font.widthOfTextAtSize(text, size);
+        drawText(text, font, size, cx - w / 2, pdfBaseline_(font, size, boxTop, boxH), color);
+      };
+
+      const titleTop = PAD_T;
+      const titleH = 12.3 * PT;
+      page.drawRectangle({ x: PAD_L, y: PAGE_H - titleTop - titleH, width: CW, height: titleH, color: TAN });
+      drawCentered(String(st.periodLabel || ''), stdBold, 9.2, PAD_L + CW / 2, titleTop, titleH, B);
+
+      const contentTop = titleTop + titleH;
+      const contentBottom = PAGE_H - 21;
+      const yTo = (y) => PAGE_H - y;
+      const line = (x1, y1, x2, y2) => page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: 0.9, color: B });
+      line(PAD_L, yTo(contentTop), PAD_L, yTo(contentBottom));
+      line(PAD_L + CW, yTo(contentTop), PAD_L + CW, yTo(contentBottom));
+      line(PAD_L, yTo(contentBottom), PAD_L + CW, yTo(contentBottom));
+
+      const logoTop = contentTop;
+      const logoH = 14.4 * PT;
+      page.drawRectangle({ x: PAD_L, y: PAGE_H - logoTop - logoH, width: CW, height: logoH, color: BROWN });
+      if (logoImg) {
+        const lw = 122.2 * PT, lh = 13.9 * PT;
+        page.drawImage(logoImg, { x: PAD_L + 0.88 * PT, y: PAGE_H - logoTop - (logoH - lh) / 2 - lh, width: lw, height: lh });
+      } else {
+        const text = 'FEAST.';
+        const size = 14, ls = 3 * 0.75;
+        const f = F.bold;
+        const total = text.split('').reduce((acc, ch) => acc + f.widthOfTextAtSize(ch, size) + ls, 0) - ls;
+        let x = PAD_L + 0.88 * PT + (CW - total) / 2;
+        const base = pdfBaseline_(f, size, logoTop, logoH);
+        for (const ch of text) {
+          page.drawText(ch, { x, y: base, size, font: f, color: W });
+          x += f.widthOfTextAtSize(ch, size) + ls;
+        }
+      }
+
+      const infoPadT = 4.5 * PT, infoPadS = 3 * PT, infoPadB = 3.6 * PT;
+      let yTop = logoTop + logoH + infoPadT;
+      drawCentered('SLIP GAJI ' + String(st.monthUpper || ''), F.bold, 9.2, PAD_L + CW / 2, yTop, F.bold.heightAtSize(9.2), B);
+      yTop += F.bold.heightAtSize(9.2) + 3.6 * PT;
+
+      const infoW = CW - infoPadS * 2;
+      const infoLabels = [['Nama', 'Jabatan'], ['Divisi', 'Status'], ['Tanggal Bergabung', 'Lama Bekerja']];
+      const infoVals = [[emp.name, emp.jabatan], [emp.divisi, emp.status], [emp.tanggalBergabung, emp.lamaBekerja]];
+      const rowH = 1.3 * PT * 2 + F.regular.heightAtSize(7.4);
+      const maxW = (arr) => Math.max.apply(null, arr.map(t => F.regular.widthOfTextAtSize(String(t == null ? '' : t), 7.4)));
+      const gapX = 12 * PT;
+      const wL = maxW(['Nama', 'Divisi', 'Tanggal Bergabung']) + gapX;
+      const wR = maxW(['Jabatan', 'Status', 'Lama Bekerja']) + gapX;
+      const vL = maxW([emp.name, emp.divisi, emp.tanggalBergabung]) + gapX;
+      const vR = maxW([emp.jabatan, emp.status, emp.lamaBekerja]) + gapX;
+      const totalMin = wL + vL + wR + vR;
+      const extra = Math.max(0, infoW - totalMin);
+      const col0w = wL, col1w = vL + extra * 0.45, col2w = wR, col3w = vR + extra * 0.55;
+      const x0 = PAD_L + infoPadS;
+      const x1 = x0 + col0w;
+      const x2 = x1 + col1w;
+      const x3 = x2 + col2w;
+      for (let r = 0; r < 3; r++) {
+        const base = pdfBaseline_(F.regular, 7.4, yTop, rowH);
+        drawText(String(infoLabels[r][0] || ''), F.regular, 7.4, x0, base, GRAY);
+        drawText(String(infoVals[r][0] || ''), F.regular, 7.4, x1, base);
+        drawText(String(infoLabels[r][1] || ''), F.regular, 7.4, x2, base, GRAY);
+        drawText(String(infoVals[r][1] || ''), F.regular, 7.4, x3, base);
+        yTop += rowH;
+      }
+      yTop += infoPadB;
+
+      page.drawLine({ start: { x: PAD_L, y: PAGE_H - yTop }, end: { x: PAD_L + CW, y: PAGE_H - yTop }, thickness: 0.75, color: B });
+      const colW = [CW * 0.27, CW * 0.18, CW * 0.03, CW * 0.30, CW * 0.22];
+      const gridPadY = 1.55 * PT, gridPadX = 3 * PT;
+      const gridRowH = gridPadY * 2 + F.regular.heightAtSize(7.4);
+      const fillRow = (top, color) => {
+        const gapX = PAD_L + colW[0] + colW[1];
+        const gapW = colW[2];
+        page.drawRectangle({ x: PAD_L, y: PAGE_H - top - gridRowH, width: colW[0] + colW[1], height: gridRowH, color });
+        page.drawRectangle({ x: gapX + gapW, y: PAGE_H - top - gridRowH, width: colW[3] + colW[4], height: gridRowH, color });
+        page.drawRectangle({ x: gapX, y: PAGE_H - top - gridRowH, width: gapW, height: gridRowH, color: W });
+      };
+      const cell = (rowTop, colIdx, text, font, color, align) => {
+        const cx = PAD_L + colW.slice(0, colIdx).reduce((a, b) => a + b, 0);
+        const base = pdfBaseline_(font, 7.4, rowTop, gridRowH);
+        if (align === 'center') {
+          const w = font.widthOfTextAtSize(text, 7.4);
+          drawText(text, font, 7.4, cx + (colW[colIdx] - w) / 2, base, color);
+        } else if (align === 'right') {
+          drawText(text, font, 7.4, cx + colW[colIdx] - gridPadX, base, color, true);
+        } else {
+          drawText(text, font, 7.4, cx + gridPadX, base, color);
+        }
+      };
+
+      fillRow(yTop, BROWN);
+      cell(yTop, 0, 'Income', F.bold, W, 'center');
+      cell(yTop, 1, 'Amount', F.bold, W, 'center');
+      cell(yTop, 3, 'Deduction', F.bold, W, 'center');
+      cell(yTop, 4, 'Amount', F.bold, W, 'center');
+      yTop += gridRowH;
+
+      const pc = pdfComponents_(data);
+      const incComps = pc.income.length ? pc.income : PAYSLIP_INCOME;
+      const dedComps = pc.deduct.length ? pc.deduct : PAYSLIP_DEDUCT;
+      const nRows = Math.max(incComps.length, dedComps.length, 11);
+      const uangMakanRate = pdfNum_(slip.JmlHariKerja) > 0 ? (pdfNum_(slip.UangMakan) / pdfNum_(slip.JmlHariKerja)) : 0;
+      const uangMakanLabel = 'Uang Makan (' + pdfFmtRate_(uangMakanRate) + '/Day)';
+      for (let i = 0; i < nRows; i++) {
+        fillRow(yTop, (i % 2 === 0) ? TAN : W);
+        const inc = incComps[i], ded = dedComps[i];
+        if (inc) {
+          const incLabel = inc[1] === 'UangMakan' ? uangMakanLabel : inc[0];
+          cell(yTop, 0, incLabel, F.regular, B);
+          cell(yTop, 1, pdfFmtNum_(slip[inc[1]]), F.regular, B, 'right');
+        }
+        if (ded) { cell(yTop, 3, ded[0], F.regular, B); cell(yTop, 4, pdfFmtNum_(slip[ded[1]]), F.regular, B, 'right'); }
+        yTop += gridRowH;
+      }
+
+      const incomeTotal = incComps.reduce((s, inc) => s + pdfNum_(slip[inc[1]]), 0);
+      const deductTotal = dedComps.reduce((s, ded) => s + pdfNum_(slip[ded[1]]), 0);
+      fillRow(yTop, BROWN);
+      cell(yTop, 0, 'Total Income', F.bold, W);
+      cell(yTop, 1, pdfFmtNum_(incomeTotal), F.bold, W, 'right');
+      cell(yTop, 3, 'Total Deduction', F.bold, W);
+      cell(yTop, 4, pdfFmtNum_(deductTotal), F.bold, W, 'right');
+      yTop += gridRowH;
+
+      const spacerH = 0.9 * PT * 2 + F.regular.heightAtSize(7.4);
+      page.drawRectangle({ x: PAD_L, y: PAGE_H - yTop - spacerH, width: CW, height: spacerH, color: W });
+      yTop += spacerH;
+
+      fillRow(yTop, BROWN);
+      const hariKerja = (slip.JmlHariKerja !== undefined && slip.JmlHariKerja !== '') ? slip.JmlHariKerja : '-';
+      cell(yTop, 0, 'Jumlah Hari Kerja', F.bold, W);
+      cell(yTop, 1, String(hariKerja), F.bold, W, 'right');
+      cell(yTop, 3, 'Take Home Pay', F.bold, W);
+      cell(yTop, 4, pdfFmtNum_(incomeTotal - deductTotal), F.bold, W, 'right');
+      yTop += gridRowH;
+
+      const footPadT = 4.2 * PT, footPadS = 3 * PT;
+      yTop += footPadT;
+      const leftLines = ['Di Transfer Ke :', String(slip.BankTransfer || '-'), String(emp.name || '')];
+      const lh17 = 7.4 * 1.7;
+      let ly = yTop;
+      for (const ln of leftLines) {
+        drawText(ln, F.regular, 7.4, PAD_L + footPadS, pdfBaseline_(F.regular, 7.4, ly, lh17));
+        ly += lh17;
+      }
+
+      const rightX = PAD_L + CW - footPadS;
+      let ry = yTop;
+      const dateText = String(st.lokasi || '') + ', ' + String(st.tanggalSlip || '');
+      drawText(dateText, F.regular, 7.4, rightX, pdfBaseline_(F.regular, 7.4, ry, F.regular.heightAtSize(7.4)), B, true);
+      ry += F.regular.heightAtSize(7.4) + 1 * PT;
+      if (sigImg) {
+        const sh = 14.8 * PT, sw = 16.4 * PT;
+        page.drawImage(sigImg, { x: rightX - sw, y: PAGE_H - ry - sh, width: sw, height: sh });
+        ry += sh + 0.5 * PT;
+      }
+      for (const ln of [String(st.perusahaan || ''), String(st.penandatangan || '')]) {
+        drawText(ln, F.regular, 7.4, rightX, pdfBaseline_(F.regular, 7.4, ry, F.regular.heightAtSize(7.4)), B, true);
+        ry += F.regular.heightAtSize(7.4);
+      }
+
+      return doc.save();
+    }
+
+    function pdfSaveBytes_(bytes, fileName) {
+      const blob = new Blob([bytes], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = fileName; a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function pdfSaveBase64_(base64, fileName) {
+      pdfSaveBytes_(pdfB64ToBytes_(base64), fileName);
+    }
+
+    function downloadPayslipPdfClient(id) {
+      Toast.show('info', 'Menyiapkan PDF...');
+      return PayrollService.pdfData(id)
+        .then(data => Promise.all([data, getPayslipPdfAssets_(), ensurePdfLib_()]))
+        .then(([data, assets, PDFLib]) => renderPayslipPdf(PDFLib, data, assets)
+          .then(bytes => {
+            pdfSaveBytes_(bytes, 'Payslip_' + String((data.slip && data.slip.Period) || 'slip') + '.pdf');
+            Toast.show('success', 'Payslip diunduh.');
+          }))
+        .catch(err => {
+          return PayrollService.downloadPdf(id).then(res => {
+            pdfSaveBase64_(res.base64, res.fileName);
+            Toast.show('success', 'Payslip diunduh.');
+          }).catch(() => { throw err; });
+        });
+    }
+  </script>

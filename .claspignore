@@ -1,0 +1,31 @@
+# File yang TIDAK ikut ke proyek GAS (hanya dipakai Cloudflare Pages / tooling)
+# Partial js-pwa.html TETAP ikut (di-include Index.html via include())
+
+# Build outputs & tooling
+dist
+dist/**
+node_modules
+node_modules/**
+assets
+assets/**
+tools
+tools/**
+functions
+functions/**
+.wrangler
+.wrangler/**
+
+# Frontend/PWA standalone (Pages-only, di-inject oleh build.mjs)
+sw.js
+manifest.json
+push-config.json
+build.mjs
+favicon.svg
+*.mjs
+*.py
+
+# Lokal
+package.json
+package-lock.json
+pages_secrets.json
+*.log

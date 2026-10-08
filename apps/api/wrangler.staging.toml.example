@@ -1,0 +1,98 @@
+# ============================================================
+#  Feast API Worker — STAGING configuration TEMPLATE
+# ============================================================
+#  TEMPLATE ONLY — NOT A DEPLOYABLE CONFIGURATION.
+#
+#  Every binding id below is a placeholder. Creating these resources
+#  requires explicit approval; see the approval gate in the Phase 0-2
+#  handoff document.
+#
+#  To use it:
+#    cp wrangler.staging.toml.example wrangler.staging.toml
+#    # replace every REPLACE_ME value with the real resource id
+#    # the real file is git-ignored and must never be committed
+#
+#  Staging resources must NOT be shared with production (no shared D1,
+#  bucket, queue or secret), per
+#  docs/cloudflare-migration/01-architecture-and-folders.md §2.
+# ============================================================
+
+name = "feast-api-staging"
+main = "src/index/worker.mjs"
+compatibility_date = "2026-09-14"
+
+[observability]
+enabled = true
+
+[vars]
+ENVIRONMENT = "staging"
+LOG_LEVEL = "info"
+BUSINESS_TIMEZONE = "Asia/Makassar"
+MAX_RPC_BODY_BYTES = "6291456"
+# Staging must never receive real GPS or medical content. See the
+# sanitization rules in the Phase 0-2 handoff.
+ALLOW_PRECISE_GPS = "false"
+
+# ---------------------------------------------------------------------
+# D1 staging
+# ---------------------------------------------------------------------
+[[d1_databases]]
+binding = "DB"
+database_name = "feast_api_staging"
+database_id = "REPLACE_ME_D1_STAGING_DATABASE_ID"
+migrations_dir = "migrations"
+
+# ---------------------------------------------------------------------
+# R2 staging — private, never public
+# ---------------------------------------------------------------------
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "feast-files-staging"
+preview_bucket_name = "feast-files-staging-preview"
+
+# ---------------------------------------------------------------------
+# Queues staging
+# ---------------------------------------------------------------------
+[[queues.producers]]
+binding = "JOBS"
+queue = "feast-jobs-staging"
+
+[[queues.consumers]]
+queue = "feast-jobs-staging"
+max_batch_size = 10
+max_batch_timeout = 5
+max_retries = 3
+dead_letter_queue = "feast-jobs-staging-dlq"
+
+[[queues.producers]]
+binding = "JOBS_DLQ"
+queue = "feast-jobs-staging-dlq"
+
+# ---------------------------------------------------------------------
+# KV staging (cache only)
+# ---------------------------------------------------------------------
+[[kv_namespaces]]
+binding = "CACHE"
+id = "REPLACE_ME_KV_STAGING_NAMESPACE_ID"
+
+[triggers]
+crons = ["*/15 * * * *", "7 3 * * *"]
+
+# ---------------------------------------------------------------------
+# Custom domain — REPLACE_ME. The staging domain must not overlap the
+# live application domain, and adding it must not change any existing
+# route. Both are approval-gated.
+# ---------------------------------------------------------------------
+# [[routes]]
+# pattern = "REPLACE_ME_STAGING_SUBDOMAIN.example.com/api/*"
+# custom_domain = false
+
+# ---------------------------------------------------------------------
+# Secrets (names only, no values):
+#   (D1 sessions use opaque random cookies; there is no signed claim cookie.)
+#   VAPID_PRIVATE_JWK
+#   VAPID_MAILTO
+#   IMPORT_SIGNING_KEY
+# Staging VAPID keys MUST be different from production keys, otherwise a
+# staging subscription can consume a production notification.
+# ---------------------------------------------------------------------

@@ -1,0 +1,265 @@
+<script>
+    'use strict';
+    /* =========================================================
+       SERVICE LAYER — backed by Apps Script (google.script.run)
+       ========================================================= */
+    const AuthService = {
+      login(username, password) { return authLogin_(username, password); },
+      loginWithDashboard(username, password) { return gasCall('loginWithDashboard', username, password); },
+      logout() { return gasCall('logout', GAS_TOKEN); },
+      changePassword(currentPassword, newPassword) { return gasCall('changePassword', GAS_TOKEN, currentPassword, newPassword); },
+      changeUsername(newUsername) { return gasCall('changeUsername', GAS_TOKEN, newUsername); },
+      updateProfilePhoto(photoDataUri) { return gasCall('updateProfilePhoto', GAS_TOKEN, photoDataUri); },
+      getProfilePhoto() { return gasCall('getProfilePhoto', GAS_TOKEN); }
+    };
+    const AttendanceService = {
+      myHistory() { return cachedCall('att:my', 30000, () => gasCall('myAttendanceHistory', GAS_TOKEN).then(rows => rows.map(adaptAttendanceRow))); },
+      teamHistory() { return cachedCall('att:team', 30000, () => gasCall('teamAttendanceHistory', GAS_TOKEN).then(rows => rows.map(adaptAttendanceRow))); },
+      checkIn(lat, lng, photo, note) { return gasCall('checkIn', GAS_TOKEN, lat, lng, '', note).then(r => { cacheBust('att:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
+      checkOut(lat, lng, photo, note) { return gasCall('checkOut', GAS_TOKEN, lat, lng, photo, note).then(r => { cacheBust('att:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
+      uploadCheckInSelfie(attendanceId, photo) { return gasCall('uploadCheckInSelfie', GAS_TOKEN, attendanceId, photo).then(r => { cacheBust('att:'); return r; }); },
+      getPhoto(id) { return gasCall('getAttendancePhoto', GAS_TOKEN, id); },
+      updatePhoto(attendanceId, photo, kind) { return gasCall('updateAttendancePhoto', GAS_TOKEN, attendanceId, photo, kind).then(r => { cacheBust('att:'); return r; }); },
+      locationConfig() { return cachedCall('cfg:loc', 60000, () => gasCall('getLocationConfig', GAS_TOKEN)); }
+    };
+    const EmployeeService = {
+      list() { return refreshEmployeeCache(); },
+      add(data) { return gasCall('addEmployee', GAS_TOKEN, data).then(r => { cacheBust('dashboard'); return r; }); },
+      update(id, patch) { return gasCall('updateEmployee', GAS_TOKEN, id, patch).then(r => { cacheBust('dashboard'); return r; }); },
+      deactivate(id) { return gasCall('deactivateEmployee', GAS_TOKEN, id).then(r => { cacheBust('dashboard'); return r; }); },
+      bulkImport(rows) { return gasCall('bulkImportEmployees', GAS_TOKEN, rows).then(r => { cacheBust('dashboard'); return r; }); }
+    };
+    const RosterService = {
+      get(month, year) {
+        const key = 'roster:' + year + '-' + month;
+        return cachedCall(key, 300000, () => gasCall('getRoster', GAS_TOKEN, month, year).then(res => {
+          if (!res || typeof res.daysInPeriod !== 'number' || !Array.isArray(res.rows)) {
+            throw new Error('Respons roster tidak valid dari server' + (res ? ' (' + Object.keys(res).join(', ') + ')' : ' (null)') + '. Silakan muat ulang halaman (Ctrl+Shift+R) dan coba lagi.');
+          }
+          return {
+            daysInPeriod: res.daysInPeriod,
+            rows: res.rows.map(r => ({ employee: adaptEmployee(r.employee), days: r.days }))
+          };
+        }));
+      },
+      setShift(employeeId, dateStr, code) { return gasCall('setShift', GAS_TOKEN, employeeId, dateStr, code).then(r => { cacheBust('roster:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
+      importRoster(period, rows) { return gasCall('importRoster', GAS_TOKEN, period, rows).then(r => { cacheBust('roster:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
+      publish(month, year) { return gasCall('publishRoster', GAS_TOKEN, month, year).then(r => { cacheBust('roster:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
+      todayMap() { return cachedCall('roster:today', 120000, () => gasCall('getTodayRosterMap', GAS_TOKEN)); }
+    };
+    const RequestService = {
+      list() { return cachedCall('req:list', 30000, () => gasCall('listRequests', GAS_TOKEN).then(rows => rows.map(adaptRequestRow))); },
+      create(payload) { return gasCall('createRequest', GAS_TOKEN, payload).then(r => { cacheBust('req:'); cacheBust('dashboard'); cacheBust('notifs'); cacheBust('leave:'); return r; }); },
+      pendingApprovals() { return cachedCall('req:pending', 20000, () => gasCall('pendingApprovals', GAS_TOKEN).then(rows => rows.map(adaptRequestRow))); },
+      approve(id) { return gasCall('approveRequest', GAS_TOKEN, id).then(r => { cacheBust('req:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
+      reject(id, notes) { return gasCall('rejectRequest', GAS_TOKEN, id, notes).then(r => { cacheBust('req:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
+      getAttachment(id) { return gasCall('getRequestAttachment', GAS_TOKEN, id); },
+      previewSwap(date, colleagueId) { return gasCall('previewShiftSwap', GAS_TOKEN, date, colleagueId); }
+    };
+    const PayrollService = {
+      history() { return cachedCall('pay:history', 30000, () => gasCall('listPayrollHistory', GAS_TOKEN).then(rows => rows.map(adaptPayrollRow))); },
+      import(period, rows) { return gasCall('importPayroll', GAS_TOKEN, period, rows).then(r => { cacheBust('pay:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
+      publish(id) { return gasCall('publishPayroll', GAS_TOKEN, id).then(r => { cacheBust('pay:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
+      myPayslips() { return cachedCall('pay:slips', 30000, () => gasCall('myPayslips', GAS_TOKEN).then(rows => rows.map(adaptPayslipRow))); },
+      downloadPdf(id) { return gasCall('downloadPayslipPdf', GAS_TOKEN, id); },
+      pdfData(id) { return gasCall('payslipPdfData', GAS_TOKEN, id); },
+      pdfAssets() { return gasCall('payslipPdfAssets', GAS_TOKEN); },
+      exportData(period) { return gasCall('exportPayslipData', GAS_TOKEN, period).then(r => { cacheBust('pay:data'); return r; }); },
+      uploadAsset(kind, dataUri, fileName) { return gasCall('uploadPayslipAsset', GAS_TOKEN, kind, dataUri, fileName).then(r => { cacheBust('admin:settings'); return r; }); },
+      components() { return cachedCall('pay:components', 300000, () => gasCall('getPayrollComponents', GAS_TOKEN)); }
+    };
+    const AdminService = {
+      users() { return cachedCall('admin:users', 300000, () => gasCall('listUsers', GAS_TOKEN).then(rows => rows.map(adaptUserRow))); },
+      addUser(data) { return gasCall('addUser', GAS_TOKEN, data).then(r => { cacheBust('admin:users'); return r; }); },
+      resetPassword(username) { return gasCall('resetPassword', GAS_TOKEN, username); },
+      departments() { return cachedCall('admin:depts', 300000, () => gasCall('listDepartments', GAS_TOKEN).then(rows => rows.map(adaptDeptRow))); },
+      positions() { return cachedCall('admin:pos', 300000, () => gasCall('listPositions', GAS_TOKEN).then(rows => rows.map(adaptPosRow))); },
+      shifts() { return cachedCall('admin:shifts', 300000, () => gasCall('listShifts', GAS_TOKEN).then(rows => rows.map(adaptShiftRow))); },
+      addShift(data) { return gasCall('addShift', GAS_TOKEN, data).then(r => { cacheBust('admin:shifts'); cacheBust('dashboard'); return r; }); },
+      toggleShift(code, active) { return gasCall('toggleShift', GAS_TOKEN, code, active).then(r => { cacheBust('admin:shifts'); cacheBust('dashboard'); return r; }); },
+      getSettings() { return cachedCall('admin:settings', 300000, () => gasCall('getSettings', GAS_TOKEN)); },
+      updateSettings(patch) { return gasCall('updateSettings', GAS_TOKEN, patch).then(r => { cacheBust('admin:settings'); cacheBust('att:'); cacheBust('dashboard'); if (patch && patch.payroll_components !== undefined) cacheBust('pay:components'); return r; }); },
+      uploadAsset(kind, dataUri, fileName) { return gasCall('uploadPayslipAsset', GAS_TOKEN, kind, dataUri, fileName).then(r => { cacheBust('admin:settings'); return r; }); },
+      cleanupSelfies() { return gasCall('cleanupSelfies', GAS_TOKEN); },
+      repairIsoDates() { return gasCall('repairIsoDates', GAS_TOKEN).then(r => { cacheBust('att:'); cacheBust('req:'); cacheBust('dashboard'); return r; }); },
+      auditAttendanceConsistency() { return gasCall('auditAttendanceConsistency', GAS_TOKEN); },
+      recomputeStatus(from, to) { return gasCall('recomputeAttendanceStatus', GAS_TOKEN, from, to).then(r => { cacheBust('att:'); cacheBust('dashboard'); return r; }); },
+      runAutoFill(from, to) { return gasCall('runAutoFillAttendance', GAS_TOKEN, from, to).then(r => { cacheBust('att:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
+      syncAutoFillTrigger() { return gasCall('syncAutoFillTrigger', GAS_TOKEN); },
+      backfillRequests(opts) { return gasCall('backfillAttendanceFromRequests', GAS_TOKEN, opts).then(r => { cacheBust('att:'); cacheBust('req:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
+      pushHealth() { return gasCall('pushHealthCheck', GAS_TOKEN); },
+      pushSubs() { return gasCall('listPushSubscriptions', GAS_TOKEN); },
+      pushTest() { return gasCall('sendTestPush', GAS_TOKEN); }
+    };
+    const AnnouncementService = {
+      list() { return cachedCall('ann:list', 30000, () => gasCall('listAnnouncements', GAS_TOKEN)); },
+      listAdmin() { return cachedCall('ann:admin', 30000, () => gasCall('listAdminAnnouncements', GAS_TOKEN)); },
+      get(id) { return gasCall('getAnnouncement', GAS_TOKEN, id); },
+      create(data) { return gasCall('createAnnouncement', GAS_TOKEN, data).then(r => { cacheBust('ann:'); cacheBust('notifs'); cacheBust('dashboard'); return r; }); },
+      update(id,patch){ return gasCall('updateAnnouncement', GAS_TOKEN, id, patch).then(r => { cacheBust('ann:'); return r; }); },
+      publish(id){ return gasCall('publishAnnouncement', GAS_TOKEN, id).then(r => { cacheBust('ann:'); cacheBust('notifs'); cacheBust('dashboard'); return r; }); },
+      archive(id){ return gasCall('archiveAnnouncement', GAS_TOKEN, id).then(r => { cacheBust('ann:'); cacheBust('notifs'); cacheBust('dashboard'); return r; }); },
+      remove(id){ return gasCall('deleteAnnouncement', GAS_TOKEN, id).then(r => { cacheBust('ann:'); cacheBust('notifs'); cacheBust('dashboard'); return r; }); },
+      resendPush(id){ return gasCall('resendAnnouncementPush', GAS_TOKEN, id); },
+      markRead(id){ return gasCall('markAnnouncementRead', GAS_TOKEN, id).then(r => { cacheBust('ann:'); cacheBust('notifs'); return r; }); },
+      unreadCount(){ return gasCall('getUnreadAnnouncementCount', GAS_TOKEN); }
+    };
+    const AuditService = { list() { return cachedCall('audit', 30000, () => gasCall('listAuditLog', GAS_TOKEN).then(rows => rows.map(adaptAuditRow))); } };
+    const LeaveService = {
+      balances() { return cachedCall('leave:bal', 30000, () => gasCall('getLeaveBalances', GAS_TOKEN).then(rows => rows.map(adaptLeaveRow))); },
+      setQuota(employeeId, year, quota) { return gasCall('setLeaveQuota', GAS_TOKEN, employeeId, year, quota).then(r => { cacheBust('leave:'); return r; }); }
+    };
+    const ReportService = {
+      get(key, period) {
+        return cachedCall('report:' + key + ':' + (period || ''), 300000, () => gasCall('reportData', GAS_TOKEN, key, period).then(res => {
+          if (!res || typeof res !== 'object' || typeof res.summary !== 'object') {
+            throw new Error('Respons report tidak valid dari server' + (res ? ' (' + Object.keys(res).join(', ') + ')' : ' (null)') + '. Silakan muat ulang halaman (Ctrl+Shift+R) dan coba lagi.');
+          }
+          return res;
+        }));
+      }
+    };
+    const AnalyticsService = {
+      get(period) {
+        return cachedCall('analytics:' + (period || ''), 300000, () => gasCall('attendanceAnalytics', GAS_TOKEN, period).then(res => {
+          if (!res || typeof res !== 'object' || typeof res.summary !== 'object') {
+            throw new Error('Respons analytics tidak valid dari server' + (res ? ' (' + Object.keys(res).join(', ') + ')' : ' (null)') + '. Silakan muat ulang halaman (Ctrl+Shift+R) dan coba lagi.');
+          }
+          return res;
+        }));
+      }
+    };
+    const DashboardService = {
+      get() {
+        return cachedCall('dashboard', 60000, () => {
+          function hydrate(d) {
+            if (d && Array.isArray(d.employees) && d.employees.length) {
+              try {
+                EMPLOYEE_CACHE = d.employees.map(adaptEmployee);
+                EMP_BY_ID = {};
+                EMPLOYEE_CACHE.forEach(e => EMP_BY_ID[e.id] = e);
+              } catch (e) {}
+            }
+            if (d && d._t !== undefined) {
+              try { console.log('[dashboard] server ' + d._t + 'ms' + (d._t > 800 ? ' SLOW' : '')); } catch (e) {}
+            }
+            return d;
+          }
+          var start = Date.now();
+          return gasCall('getDashboardCore', GAS_TOKEN).then(hydrate).then(function(d) {
+            try { console.log('[dashboard] total ' + (Date.now() - start) + 'ms'); } catch (e) {}
+            return d;
+          }).catch(err => {
+            const msg = err && err.message ? err.message : '';
+            if (/Endpoint tidak dikenal/.test(msg)) return gasCall('getDashboardData', GAS_TOKEN).then(hydrate);
+            throw err;
+          });
+        });
+      },
+      getFull() { return cachedCall('dashboard_full', 60000, () => gasCall('getDashboardData', GAS_TOKEN)); },
+      notifications() { return cachedCall('notifs', 15000, () => gasCall('getNotifications', GAS_TOKEN)); }
+    };
+    function timeAgo(iso) {
+      if (!iso) return '';
+      const t = new Date(iso).getTime();
+      if (isNaN(t)) return '';
+      const diff = Math.max(0, Date.now() - t);
+      const min = Math.floor(diff / 60000);
+      if (min < 1) return 'Baru saja';
+      if (min < 60) return min + ' menit lalu';
+      const hr = Math.floor(min / 60);
+      if (hr < 24) return hr + ' jam lalu';
+      const day = Math.floor(hr / 24);
+      if (day === 1) return 'Kemarin';
+      if (day < 7) return day + ' hari lalu';
+      const wk = Math.floor(day / 7);
+      if (wk < 5) return wk + ' minggu lalu';
+      return fmtDate(iso);
+    }
+
+    /* =========================================================
+       DATA TABLE COMPONENT
+       ========================================================= */
+    function DataTable(container, config) {
+      const state = { page: 1, pageSize: config.pageSize || 8, query: '', sortKey: config.defaultSort || null, sortDir: 1, data: config.data || [], loading: config.loading || false };
+      function filtered() {
+        let rows = state.data;
+        if (state.query) {
+          const q = state.query.toLowerCase();
+          rows = rows.filter(r => (config.searchKeys || Object.keys(r)).some(k => String(r[k] ?? '').toLowerCase().includes(q)));
+        }
+        if (state.sortKey) {
+          rows = rows.slice().sort((a, b) => {
+            const av = a[state.sortKey], bv = b[state.sortKey];
+            if (av instanceof Date || bv instanceof Date) return (new Date(av) - new Date(bv)) * state.sortDir;
+            return String(av).localeCompare(String(bv), undefined, { numeric: true }) * state.sortDir;
+          });
+        }
+        return rows;
+      }
+      function render() {
+        const rows = filtered();
+        const totalPages = Math.max(1, Math.ceil(rows.length / state.pageSize));
+        state.page = Math.min(state.page, totalPages);
+        const pageRows = rows.slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
+        container.innerHTML = `
+      <div class="dt-toolbar">
+        ${config.searchable !== false ? `<div class="input-icon-wrap search">${ic('search')}<input class="input dt-search" placeholder="${config.searchPlaceholder || 'Cari...'}" value="${escapeHtml(state.query)}"></div>` : ''}
+        ${config.filters ? config.filters : ''}
+        <div class="spacer"></div>
+        ${config.toolbarExtra || ''}
+      </div>
+      <div class="dt-wrap">
+        <table class="dt">
+          <thead><tr>${config.columns.map(c => `<th class="${c.sortable ? 'sortable' : ''}" data-key="${c.key || ''}">${c.label}${c.sortable ? `<span class="sort-ind">${state.sortKey === c.key ? (state.sortDir === 1 ? '&uarr;' : '&darr;') : '&udarr;'}</span>` : ''}</th>`).join('')}</tr></thead>
+          <tbody>
+          ${state.loading ? Array.from({ length: 4 }).map(() => `<tr class="dt-loading">${config.columns.map(() => '<td><div class="skel-row"></div></td>').join('')}</tr>`).join('') :
+            pageRows.length === 0 ? `<tr><td colspan="${config.columns.length}"><div class="dt-empty">${ic('search')}<div>${config.emptyText || 'Tidak ada data ditemukan.'}</div></div></td></tr>` :
+              pageRows.map(row => `<tr>${config.columns.map(c => `<td>${c.render ? c.render(row) : escapeHtml(row[c.key] ?? '')}</td>`).join('')}</tr>`).join('')
+          }
+          </tbody>
+        </table>
+      </div>
+      <div class="dt-footer">
+        <span>${rows.length} data ditemukan${state.query ? ` untuk "${escapeHtml(state.query)}"` : ''}</span>
+        <div class="pagination">
+          <button class="page-btn" data-p="prev" ${state.page <= 1 ? 'disabled' : ''}>&lsaquo;</button>
+          ${Array.from({ length: totalPages }).slice(0, 6).map((_, i) => `<button class="page-btn ${state.page === i + 1 ? 'active' : ''}" data-p="${i + 1}">${i + 1}</button>`).join('')}
+          <button class="page-btn" data-p="next" ${state.page >= totalPages ? 'disabled' : ''}>&rsaquo;</button>
+        </div>
+      </div>`;
+        if (config.searchable !== false) {
+          const s = $('.dt-search', container);
+          s.oninput = (e) => { state.query = e.target.value; state.page = 1; render(); s.focus(); s.setSelectionRange(s.value.length, s.value.length); };
+        }
+        $$('thead th.sortable', container).forEach(th => th.onclick = () => {
+          const key = th.dataset.key;
+          if (state.sortKey === key) state.sortDir *= -1; else { state.sortKey = key; state.sortDir = 1; }
+          render();
+        });
+        $$('.page-btn', container).forEach(b => b.onclick = () => {
+          const p = b.dataset.p;
+          if (p === 'prev') state.page = Math.max(1, state.page - 1);
+          else if (p === 'next') state.page = Math.min(totalPages, state.page + 1);
+          else state.page = Number(p);
+          render();
+        });
+        if (config.afterRender) config.afterRender(pageRows, container);
+      }
+      render();
+      return { setData(d) { state.data = d; state.loading = false; render(); }, setLoading(v) { state.loading = v; render(); }, refresh: render };
+    }
+
+    /* =========================================================
+       FORM VALIDATION HELPER
+       ========================================================= */
+    function validateField(input, errEl, rules) {
+      const v = input.value.trim();
+      for (const rule of rules) {
+        if (!rule.test(v)) { input.classList.add('err'); errEl.textContent = rule.msg; errEl.classList.add('show'); return false; }
+      }
+      input.classList.remove('err'); errEl.classList.remove('show'); return true;
+    }
+    const RULE_REQUIRED = { test: v => v.length > 0, msg: 'Wajib diisi.' };
+    const RULE_TIME = { test: v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v), msg: 'Format jam tidak valid (HH:MM).' };
+  </script>

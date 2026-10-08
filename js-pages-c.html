@@ -1,0 +1,905 @@
+<script>
+    'use strict';
+    /* =========================================================
+       PAGE: ADMINISTRATION
+       ========================================================= */
+    function renderAdministration(main) {
+      main.innerHTML = `
+    <div class="page-head"><div><h1>Administration</h1><div class="sub">Users, Departments, Positions, Shift Master, System Settings</div></div></div>
+    <div class="tabs">
+      <div class="tab active" data-tab="users">Users</div>
+      <div class="tab" data-tab="departments">Departments</div>
+      <div class="tab" data-tab="positions">Positions</div>
+      <div class="tab" data-tab="shifts">Shift Master</div>
+      <div class="tab" data-tab="announcements">Announcements</div>
+      <div class="tab" data-tab="settings">System Settings</div>
+      <div class="tab" data-tab="leave">Leave Quota</div>
+    </div>
+    <div class="card" id="admin-tab-body"></div>`;
+      const panels = {
+        users() {
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>System Users</h3><button class="btn btn-primary btn-sm" id="btn-add-user">${ic('plus')}<span>Tambah User</span></button></div><div id="ad-users"></div>`;
+          const dt = DataTable($('#ad-users'), {
+            columns: [
+              { key: 'fullName', label: 'Nama', sortable: true },
+              { key: 'username', label: 'Username', sortable: true, render: r => `<span class="mono">${r.username}</span>` },
+              { key: 'role', label: 'Role', render: r => `<span class="badge badge-info">${ROLE_LABEL[r.role]}</span>` },
+              { key: 'department', label: 'Departemen' },
+              { key: 'active', label: 'Status', render: r => r.active ? `<span class="badge badge-success">Aktif</span>` : `<span class="badge badge-danger">Nonaktif</span>` },
+              { key: '_actions', label: '', render: r => `<div class="dt-row-actions"><button class="btn btn-ghost btn-icon" data-reset="${r.username}" title="Reset Password">${ic('settings')}</button></div>` }
+            ], data: [], loading: true,
+            afterRender() {
+              $$('[data-reset]', $('#ad-users')).forEach(b => b.onclick = () => {
+                const restore = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div>');
+                AdminService.resetPassword(b.dataset.reset).then(res => {
+                  Modal.open({ title: 'Password Direset', bodyHtml: `<p>Password sementara untuk <b>${b.dataset.reset}</b>:</p><p class="mono" style="font-size:18px;font-weight:700;">${res.tempPassword}</p><p class="text-2" style="font-size:12px;">Sampaikan ke user secara langsung — tidak dikirim otomatis.</p>`, actions: [{ label: 'Tutup', cls: 'btn-outline' }] });
+                }).catch(err => Toast.show('error', err.message)).finally(() => restore());
+              });
+            }
+          });
+          function loadUsers() { AdminService.users().then(d => dt.setData(d)).catch(err => Toast.show('error', err.message)); }
+          loadUsers();
+          $('#btn-add-user').onclick = () => AdminService.departments().then(depts => Modal.open({
+            title: 'Tambah User', bodyHtml: `
+        <div class="field"><label>Nama Lengkap</label><input class="input" id="au-name"></div>
+        <div class="field"><label>Username</label><input class="input" id="au-username"></div>
+        <div class="field"><label>Departemen</label><select class="select" id="au-department"><option value="">— Pilih departemen —</option>${depts.filter(d => d.active).map(d => `<option value="${escapeHtml(d.name)}">${escapeHtml(d.name)}</option>`).join('')}</select></div>
+        <div class="field"><label>Role</label><select class="select" id="au-role">${Object.keys(ROLE_LABEL).map(r => `<option value="${r}">${ROLE_LABEL[r]}</option>`).join('')}</select></div>
+        <div class="field"><label>Password</label><input class="input" type="text" id="au-password" placeholder="Kosongkan untuk password acak otomatis"><div class="field-err" id="au-password-err">Password minimal 6 karakter.</div></div>`,
+            actions: [{ label: 'Batal', cls: 'btn-outline' }, {
+              label: 'Simpan', cls: 'btn-primary', close: false, onClick: (btn) => {
+                const username = $('#au-username').value.trim(), fullName = $('#au-name').value.trim(), role = $('#au-role').value;
+                const department = $('#au-department').value.trim();
+                const password = $('#au-password').value.trim();
+                if (!username || !fullName) { Toast.show('error', 'Nama dan username wajib diisi.'); return; }
+                if (password && password.length < 6) { $('#au-password').classList.add('err'); $('#au-password-err').classList.add('show'); return; }
+                const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Menyimpan...</span>');
+                AdminService.addUser({ username, fullName, role, department: department || undefined, password: password || undefined }).then(res => {
+                  Modal.close();
+                  Modal.open({ title: 'User Ditambahkan', bodyHtml: `<p>Password untuk <b>${res.username}</b>:</p><p class="mono" style="font-size:18px;font-weight:700;">${res.tempPassword}</p><p class="text-2" style="font-size:12px;">${password ? 'Password sesuai yang diinput.' : 'Password dibuat otomatis — sampaikan ke user secara langsung.'}</p>`, actions: [{ label: 'Tutup', cls: 'btn-outline' }] });
+                  loadUsers();
+                }).catch(err => { Toast.show('error', err.message); restore(); });
+              }
+            }]
+          })).catch(err => Toast.show('error', err.message));
+        },
+        departments() {
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Departments</h3></div><div id="ad-dept"></div>`;
+          const dt = DataTable($('#ad-dept'), {
+            columns: [
+              { key: 'name', label: 'Nama Departemen', sortable: true },
+              { key: 'active', label: 'Status', render: r => r.active ? `<span class="badge badge-success">Aktif</span>` : `<span class="badge badge-danger">Nonaktif</span>` }
+            ], data: [], loading: true, searchable: false
+          });
+          AdminService.departments().then(d => dt.setData(d)).catch(err => Toast.show('error', err.message));
+        },
+        positions() {
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Positions</h3></div><div id="ad-pos"></div>`;
+          const dt = DataTable($('#ad-pos'), {
+            columns: [
+              { key: 'name', label: 'Nama Posisi', sortable: true },
+              { key: 'department', label: 'Departemen', sortable: true },
+              { key: 'active', label: 'Status', render: r => r.active ? `<span class="badge badge-success">Aktif</span>` : `<span class="badge badge-danger">Nonaktif</span>` }
+            ], data: [], loading: true, searchKeys: ['name', 'department']
+          });
+          AdminService.positions().then(d => dt.setData(d)).catch(err => Toast.show('error', err.message));
+        },
+        shifts() {
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Shift Master</h3><button class="btn btn-primary btn-sm" id="btn-add-shift">${ic('plus')}<span>Tambah Shift</span></button></div><div id="ad-shift"></div>`;
+          const dt = DataTable($('#ad-shift'), {
+            columns: [
+              { key: 'code', label: 'Kode', sortable: true, render: r => `<span class="mono" style="font-weight:700;">${r.code}</span>` },
+              { key: 'name', label: 'Nama', sortable: true },
+              { key: 'start', label: 'Mulai' }, { key: 'end', label: 'Selesai' },
+              { key: 'active', label: 'Status', render: r => `<div class="toggle ${r.active ? 'on' : ''}" data-toggle="${r.code}"></div>` }
+            ], data: [], loading: true, searchable: false,
+            afterRender() {
+              $$('[data-toggle]', $('#ad-shift')).forEach(t => t.onclick = () => {
+                if (t.dataset.busy) return;
+                t.dataset.busy = '1'; t.style.opacity = '.5'; t.style.pointerEvents = 'none';
+                const nowOn = t.classList.contains('on');
+                AdminService.toggleShift(t.dataset.toggle, !nowOn).then(() => { t.classList.toggle('on'); Toast.show('success', 'Status shift diperbarui.'); })
+                  .catch(err => Toast.show('error', err.message))
+                  .finally(() => { delete t.dataset.busy; t.style.opacity = ''; t.style.pointerEvents = ''; });
+              });
+            }
+          });
+          AdminService.shifts().then(d => dt.setData(d)).catch(err => Toast.show('error', err.message));
+          $('#btn-add-shift').onclick = () => Modal.open({
+            title: 'Tambah Shift', bodyHtml: `
+        <div class="field"><label>Kode</label><input class="input" id="as-code"></div>
+        <div class="field"><label>Nama</label><input class="input" id="as-name"></div>
+        <div class="grid grid-2" style="gap:var(--sp-4);">
+          <div class="field"><label>Mulai</label><input class="input" type="time" id="as-start"></div>
+          <div class="field"><label>Selesai</label><input class="input" type="time" id="as-end"></div>
+        </div>`, actions: [{ label: 'Batal', cls: 'btn-outline' }, {
+              label: 'Simpan', cls: 'btn-primary', close: false, onClick: (btn) => {
+                const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Menyimpan...</span>');
+                AdminService.addShift({ code: $('#as-code').value, name: $('#as-name').value, start: $('#as-start').value, end: $('#as-end').value })
+                  .then(() => { Toast.show('success', 'Shift ditambahkan.'); Modal.close(); panels.shifts(); })
+                  .catch(err => { Toast.show('error', err.message); restore(); });
+              }
+            }]
+          });
+        },
+        announcements() {
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Announcements</h3><button class="btn btn-primary btn-sm" id="btn-add-ann">${ic('plus')}<span>Buat Pengumuman</span></button></div><div id="ad-ann"></div>`;
+          let allAnns = [];
+          let deptListAnn = [];
+          AdminService.departments().then(d => { deptListAnn = d.filter(x=>x.active); }).catch(()=>{});
+          function audienceBadge(aud){
+            const a=String(aud||'ALL');
+            if(a==='ALL') return '<span class="badge badge-info">Semua</span>';
+            try{ const arr=JSON.parse(a); if(Array.isArray(arr)) return arr.map(x=>`<span class="badge badge-neutral" style="margin:2px;">${escapeHtml(x)}</span>`).join(' '); }catch(e){}
+            return `<span class="badge badge-neutral">${escapeHtml(a)}</span>`;
+          }
+          const dtAnn = DataTable($('#ad-ann'), {
+            columns: [
+              { key: 'Title', label: 'Judul', sortable:true, render: r=> `<div style="font-weight:600;">${escapeHtml(r.Title)}</div><div class="text-2" style="font-size:11px;">${escapeHtml(String(r.BodyHtml||'').replace(/<[^>]*>/g,' ').substring(0,90))}</div>` },
+              { key: 'Audience', label: 'Audience', render: r=> audienceBadge(r.Audience) },
+              { key: 'Status', label: 'Status', render: r=> r.Status==='Published' ? '<span class="badge badge-success">Published</span>' : r.Status==='Draft' ? '<span class="badge badge-warning">Draft</span>' : '<span class="badge badge-neutral">Archived</span>' },
+              { key: 'CreatedAt', label: 'Dibuat', sortable:true, render: r=> r.CreatedAt ? fmtDateTime(r.CreatedAt) : '—' },
+              { key: 'ExpiresAt', label: 'Kadaluarsa', render: r=> r.ExpiresAt ? fmtDate(r.ExpiresAt) : '<span class="text-2">—</span>' },
+              { key: '_actions', label:'', render: r=> `<div class="dt-row-actions">
+                ${r.Status==='Draft'?`<button class="btn btn-ghost btn-sm" data-pub="${r.AnnouncementID}" title="Publish">${ic('announcement')}</button><button class="btn btn-ghost btn-icon" data-edit="${r.AnnouncementID}" title="Edit">${ic('edit')}</button>`:''}
+                ${r.Status==='Published'?`<button class="btn btn-ghost btn-sm" data-archive="${r.AnnouncementID}" title="Archive">${ic('close')}</button>`:''}
+                <button class="btn btn-ghost btn-icon" data-view="${r.AnnouncementID}" title="Lihat">${ic('search')}</button>
+                <button class="btn btn-ghost btn-icon" data-del="${r.AnnouncementID}" title="Hapus">${ic('delete')}</button>
+              </div>` }
+            ], data:[], loading:true, searchKeys:['Title','Audience','Status'],
+            afterRender(){
+              $$('[data-view]', $('#ad-ann')).forEach(b=> b.onclick=()=> {
+                const it=allAnns.find(x=>x.AnnouncementID===b.dataset.view);
+                Modal.open({title:it.Title, size:'md', bodyHtml:`<div style="font-size:13px; line-height:1.6;">${it.BodyHtml||''}</div><div class="text-2" style="font-size:11px;margin-top:var(--sp-4);">Audience: ${audienceBadge(it.Audience)} · ${it.Status} · ${it.ExpiresAt?'Kadaluarsa '+fmtDate(it.ExpiresAt):'Tanpa kadaluarsa'}</div>`, actions:[{label:'Tutup',cls:'btn-outline'}]});
+              });
+              $$('[data-edit]', $('#ad-ann')).forEach(b=> b.onclick=()=> openAnnModal(b.dataset.edit));
+              $$('[data-pub]', $('#ad-ann')).forEach(b=> b.onclick=()=> {
+                Modal.confirm({title:'Publish pengumuman?', message:'Setelah publish akan masuk ke Notifikasi semua staff sesuai audience dan wajib push. Lanjutkan?', confirmLabel:'Publish', onConfirm:(btn)=>{
+                  const restoreRow = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div>');
+                  const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Publish...</span>');
+                  AnnouncementService.publish(b.dataset.pub).then(()=>{ Toast.show('success','Pengumuman dipublish. Notifikasi terkirim.'); loadAnns(); Modal.close(); }).catch(err=>{ Toast.show('error',err.message); restoreRow(); restore(); });
+                }});
+              });
+              $$('[data-archive]', $('#ad-ann')).forEach(b=> b.onclick=()=>{
+                Modal.confirm({title:'Arsipkan?', message:'Pengumuman akan diarsipkan dan tidak muncul lagi di notifikasi.', confirmLabel:'Arsipkan', onConfirm:(btn)=>{
+                  const restoreRow = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div>');
+                  const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Mengarsipkan...</span>');
+                  AnnouncementService.archive(b.dataset.archive).then(()=>{ Toast.show('success','Diarsipkan.'); loadAnns(); Modal.close(); }).catch(err=>{ Toast.show('error',err.message); restoreRow(); restore(); });
+                }});
+              });
+              $$('[data-del]', $('#ad-ann')).forEach(b=> b.onclick=()=>{
+                Modal.confirm({title:'Hapus permanen?', message:'Hapus pengumuman ini permanen?', confirmLabel:'Hapus', danger:true, onConfirm:(btn)=>{
+                  const restoreRow = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div>');
+                  const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Menghapus...</span>');
+                  AnnouncementService.remove(b.dataset.del).then(()=>{ Toast.show('success','Dihapus.'); loadAnns(); Modal.close(); }).catch(err=>{ Toast.show('error',err.message); restoreRow(); restore(); });
+                }});
+              });
+            }
+          });
+          function loadAnns(){ AnnouncementService.listAdmin().then(d=>{ allAnns=d; dtAnn.setData(d); }).catch(err=>Toast.show('error',err.message)); }
+          loadAnns();
+          function ensureQuill_(){
+            return new Promise((resolve,reject)=>{
+              if(window.Quill) return resolve(window.Quill);
+              const css=document.createElement('link'); css.rel='stylesheet'; css.href='https://cdn.quilljs.com/1.3.6/quill.snow.css'; document.head.appendChild(css);
+              const s=document.createElement('script'); s.src='https://cdn.quilljs.com/1.3.6/quill.min.js';
+              s.onload=()=> resolve(window.Quill);
+              s.onerror=()=> reject(new Error('Gagal memuat editor'));
+              document.head.appendChild(s);
+            });
+          }
+          function openAnnModal(existingId){
+            const isEdit=!!existingId;
+            const it=isEdit? allAnns.find(x=>x.AnnouncementID===existingId):null;
+            const curTitle=isEdit? it.Title : '';
+            const curBody=isEdit? it.BodyHtml : '';
+            const curAudience=isEdit? String(it.Audience||'ALL') : 'ALL';
+            const curExpires=isEdit? (it.ExpiresAt||'') : '';
+            let deptChecks='';
+            try{
+              const audArr = curAudience==='ALL'? [] : JSON.parse(curAudience);
+              deptChecks = deptListAnn.map(d=> `<label style="display:flex;align-items:center;gap:6px;margin:4px 0;"><input type="checkbox" value="${escapeHtml(d.name)}" ${audArr.indexOf(d.name)!==-1?'checked':''}> ${escapeHtml(d.name)}</label>`).join('');
+            }catch(e){ deptChecks = deptListAnn.map(d=> `<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" value="${escapeHtml(d.name)}"> ${escapeHtml(d.name)}</label>`).join(''); }
+            Modal.open({
+              title: isEdit?'Edit Pengumuman':'Buat Pengumuman', size:'lg',
+              bodyHtml: `
+                <div class="field"><label>Judul <span class="req">*</span></label><input class="input" id="ann-title" value="${escapeHtml(curTitle)}" placeholder="Judul pengumuman"></div>
+                <div class="field"><label>Audience <span class="req">*</span></label>
+                  <select class="select" id="ann-audience-mode" style="max-width:220px;margin-bottom:8px;">
+                    <option value="ALL" ${curAudience==='ALL'?'selected':''}>Semua Staff</option>
+                    <option value="DEPT" ${curAudience!=='ALL'?'selected':''}>Per Departemen</option>
+                  </select>
+                  <div id="ann-dept-box" style="${curAudience!=='ALL'?'':'display:none;'} border:1px solid var(--border); border-radius:var(--radius-md); padding:8px; max-height:120px; overflow:auto;">${deptChecks || '<span class="text-2">Memuat departemen...</span>'}</div>
+                </div>
+                <div class="field"><label>Isi <span class="req">*</span></label><div id="ann-editor" style="min-height:160px; background:#fff;"></div><div class="text-2" style="font-size:11px;margin-top:4px;">Rich text: Bold/Italic/Underline/List/Link. Tanpa gambar.</div></div>
+                <div class="field"><label>Kadaluarsa (opsional)</label><input class="input" type="date" id="ann-expires" value="${curExpires}" style="max-width:180px;"><div class="text-2" style="font-size:11px;">Kosongkan = tidak kadaluarsa. Lewat tanggal ini tidak muncul di notifikasi.</div></div>
+                <div class="field"><label>Status awal</label><select class="select" id="ann-status" style="max-width:180px;"><option value="Draft" ${!isEdit||curAudience?'selected':''}>Draft</option><option value="Published">Langsung Publish (push)</option></select></div>
+              `,
+              actions: [{label:'Batal',cls:'btn-outline'}, {label: isEdit?'Simpan':'Buat', cls:'btn-primary', close:false, onClick: doSave}]
+            });
+            const modeEl=$('#ann-audience-mode'), boxEl=$('#ann-dept-box');
+            if(modeEl) modeEl.onchange=()=>{ boxEl.style.display = modeEl.value==='DEPT' ? '' : 'none'; };
+            ensureQuill_().then(Quill=>{
+              const q=new Quill('#ann-editor', {theme:'snow', modules:{toolbar:[['bold','italic','underline'],[{list:'ordered'},{list:'bullet'}],['link','clean']]}});
+              if(curBody) q.clipboard.dangerouslyPasteHTML(curBody);
+              Modal._quill=q;
+            }).catch(err=>Toast.show('error',err.message));
+            function doSave(){
+              const title=$('#ann-title').value.trim();
+              const expires=$('#ann-expires').value.trim();
+              const status=$('#ann-status').value;
+              let audience='ALL';
+              const mode=$('#ann-audience-mode').value;
+              if(mode==='DEPT'){
+                const checked=$$('#ann-dept-box input:checked').map(c=>c.value.trim()).filter(Boolean);
+                if(!checked.length){ Toast.show('error','Pilih minimal 1 departemen'); return; }
+                audience=JSON.stringify(checked);
+              }
+              const quill=Modal._quill;
+              const bodyHtml= quill ? quill.root.innerHTML.trim() : '';
+              const textOnly= bodyHtml.replace(/<[^>]*>/g,'').trim();
+              if(!title){ Toast.show('error','Judul wajib diisi'); return; }
+              if(textOnly.length<3){ Toast.show('error','Isi minimal 3 karakter'); return; }
+              if(expires && isNaN(new Date(expires).getTime())){ Toast.show('error','Tanggal kadaluarsa tidak valid'); return; }
+              const btn=$$('#modal-foot button').pop(); if(btn){ btn.disabled=true; btn.innerHTML='<div class="spinner"></div><span>Menyimpan...</span>'; }
+              const payload={title, bodyHtml, audience, expiresAt:expires, status};
+              const p = isEdit ? AnnouncementService.update(existingId, payload) : AnnouncementService.create(payload);
+              p.then(()=>{ Toast.show('success', isEdit?'Diperbarui':'Pengumuman dibuat'+(status==='Published'?' & dipublish':'')); Modal.close(); loadAnns(); }).catch(err=>{ Toast.show('error',err.message); if(btn){btn.disabled=false; btn.innerHTML=isEdit?'Simpan':'Buat';}}).finally(()=>{ if(btn) btn.disabled=false; });
+            }
+          }
+          $('#btn-add-ann').onclick=()=> openAnnModal(null);
+        },
+        announcements() {
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Announcements</h3><button class="btn btn-primary btn-sm" id="btn-add-ann">${ic('plus')}<span>Buat Pengumuman</span></button></div><div id="ad-ann"></div>`;
+          let allAnns = [];
+          let deptListAnn = [];
+          AdminService.departments().then(d => { deptListAnn = d.filter(x=>x.active); }).catch(()=>{});
+          function audienceBadge(aud){
+            const a=String(aud||'ALL');
+            if(a==='ALL') return '<span class="badge badge-info">Semua</span>';
+            try{ const arr=JSON.parse(a); if(Array.isArray(arr)) return arr.map(x=>`<span class="badge badge-neutral" style="margin:2px;">${escapeHtml(x)}</span>`).join(' '); }catch(e){}
+            return `<span class="badge badge-neutral">${escapeHtml(a)}</span>`;
+          }
+          const dtAnn = DataTable($('#ad-ann'), {
+            columns: [
+              { key: 'Title', label: 'Judul', sortable:true, render: r=> `<div style="font-weight:600;">${escapeHtml(r.Title)}</div><div class="text-2" style="font-size:11px;">${escapeHtml(String(r.BodyHtml||'').replace(/<[^>]*>/g,' ').substring(0,90))}</div>` },
+              { key: 'Audience', label: 'Audience', render: r=> audienceBadge(r.Audience) },
+              { key: 'Status', label: 'Status', render: r=> r.Status==='Published' ? '<span class="badge badge-success">Published</span>' : r.Status==='Draft' ? '<span class="badge badge-warning">Draft</span>' : '<span class="badge badge-neutral">Archived</span>' },
+              { key: 'CreatedAt', label: 'Dibuat', sortable:true, render: r=> r.CreatedAt ? fmtDateTime(r.CreatedAt) : '—' },
+              { key: 'ExpiresAt', label: 'Kadaluarsa', render: r=> r.ExpiresAt ? fmtDate(r.ExpiresAt) : '<span class="text-2">—</span>' },
+              { key: '_actions', label:'', render: r=> `<div class="dt-row-actions">
+                ${r.Status==='Draft'?`<button class="btn btn-ghost btn-sm" data-pub="${r.AnnouncementID}" title="Publish">${ic('announcement')}</button><button class="btn btn-ghost btn-icon" data-edit="${r.AnnouncementID}" title="Edit">${ic('edit')}</button>`:''}
+                ${r.Status==='Published'?`<button class="btn btn-ghost btn-sm" data-resend="${r.AnnouncementID}" title="Kirim Ulang Push">${ic('announcement')}</button><button class="btn btn-ghost btn-sm" data-archive="${r.AnnouncementID}" title="Archive">${ic('close')}</button>`:''}
+                <button class="btn btn-ghost btn-icon" data-view="${r.AnnouncementID}" title="Lihat">${ic('search')}</button>
+                <button class="btn btn-ghost btn-icon" data-del="${r.AnnouncementID}" title="Hapus">${ic('delete')}</button>
+              </div>` }
+            ], data:[], loading:true, searchKeys:['Title','Audience','Status'],
+            afterRender(){
+              $$('[data-view]', $('#ad-ann')).forEach(b=> b.onclick=()=> {
+                const it=allAnns.find(x=>x.AnnouncementID===b.dataset.view);
+                Modal.open({title:it.Title, size:'md', bodyHtml:`<div style="font-size:13px; line-height:1.6;">${it.BodyHtml||''}</div><div class="text-2" style="font-size:11px;margin-top:var(--sp-4);">Audience: ${audienceBadge(it.Audience)} · ${it.Status} · ${it.ExpiresAt?'Kadaluarsa '+fmtDate(it.ExpiresAt):'Tanpa kadaluarsa'}</div>`, actions:[{label:'Tutup',cls:'btn-outline'}]});
+              });
+              $$('[data-edit]', $('#ad-ann')).forEach(b=> b.onclick=()=> openAnnModal(b.dataset.edit));
+              $$('[data-pub]', $('#ad-ann')).forEach(b=> b.onclick=()=> {
+                Modal.confirm({title:'Publish pengumuman?', message:'Setelah publish akan masuk ke Notifikasi semua staff sesuai audience dan wajib push. Lanjutkan?', confirmLabel:'Publish', onConfirm:(btn)=>{
+                  const restoreRow = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div>');
+                  const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Publish...</span>');
+                  AnnouncementService.publish(b.dataset.pub).then(res=>{
+                    const p=res && res.push;
+                    let msg='Pengumuman dipublish.';
+                    if(p){ if(p.ok) msg+=' Push terkirim '+ (p.sent!=undefined ? p.sent+'/'+(p.total||p.targetCount||'?') : ''); else msg+=' Push gagal: '+(p.reason||p.error||p.body||''); }
+                    Toast.show(p && p.ok!==false ? 'success' : 'warning', msg); loadAnns(); Modal.close();
+                  }).catch(err=>{ Toast.show('error',err.message); restoreRow(); restore(); });
+                }});
+              });
+              $$('[data-resend]', $('#ad-ann')).forEach(b=> b.onclick=()=> {
+                Modal.confirm({title:'Kirim ulang push?', message:'Kirim ulang notifikasi push untuk pengumuman Published ini ke semua target audience? In-app sudah muncul, ini hanya push ulang.', confirmLabel:'Kirim Push', onConfirm:(cbtn)=>{
+                  const restoreRow = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div>');
+                  const restore = setBtnLoading(cbtn, true, '<div class="spinner"></div><span>Mengirim...</span>');
+                  AnnouncementService.resendPush(b.dataset.resend).then(res=>{
+                    const p=res && res.push;
+                    let msg='Push dikirim ulang.';
+                    if(p){ if(p.ok) msg+=' ('+(p.sent!=undefined? p.sent+'/'+(p.total||p.targetCount||'?'):'')+')'; else msg+=' Gagal: '+(p.reason||p.error||''); }
+                    Toast.show(p && p.ok!==false ? 'success' : 'warning', msg); Modal.close();
+                  }).catch(err=>{ Toast.show('error',err.message); restore(); }).finally(()=>{ restoreRow(); });
+                }});
+              });
+              $$('[data-archive]', $('#ad-ann')).forEach(b=> b.onclick=()=>{
+                Modal.confirm({title:'Arsipkan?', message:'Pengumuman akan diarsipkan dan tidak muncul lagi di notifikasi.', confirmLabel:'Arsipkan', onConfirm:(btn)=>{
+                  const restoreRow = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div>');
+                  const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Mengarsipkan...</span>');
+                  AnnouncementService.archive(b.dataset.archive).then(()=>{ Toast.show('success','Diarsipkan.'); loadAnns(); Modal.close(); }).catch(err=>{ Toast.show('error',err.message); restoreRow(); restore(); });
+                }});
+              });
+              $$('[data-del]', $('#ad-ann')).forEach(b=> b.onclick=()=>{
+                Modal.confirm({title:'Hapus permanen?', message:'Hapus pengumuman ini permanen?', confirmLabel:'Hapus', danger:true, onConfirm:(btn)=>{
+                  const restoreRow = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div>');
+                  const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Menghapus...</span>');
+                  AnnouncementService.remove(b.dataset.del).then(()=>{ Toast.show('success','Dihapus.'); loadAnns(); Modal.close(); }).catch(err=>{ Toast.show('error',err.message); restoreRow(); restore(); });
+                }});
+              });
+            }
+          });
+          function loadAnns(){ AnnouncementService.listAdmin().then(d=>{ allAnns=d; dtAnn.setData(d); }).catch(err=>Toast.show('error',err.message)); }
+          loadAnns();
+          function ensureQuill_(){
+            return new Promise((resolve,reject)=>{
+              if(window.Quill) return resolve(window.Quill);
+              const css=document.createElement('link'); css.rel='stylesheet'; css.href='https://cdn.quilljs.com/1.3.6/quill.snow.css'; document.head.appendChild(css);
+              const s=document.createElement('script'); s.src='https://cdn.quilljs.com/1.3.6/quill.min.js';
+              s.onload=()=> resolve(window.Quill);
+              s.onerror=()=> reject(new Error('Gagal memuat editor'));
+              document.head.appendChild(s);
+            });
+          }
+          function openAnnModal(existingId){
+            const isEdit=!!existingId;
+            const it=isEdit? allAnns.find(x=>x.AnnouncementID===existingId):null;
+            const curTitle=isEdit? it.Title : '';
+            const curBody=isEdit? it.BodyHtml : '';
+            const curAudience=isEdit? String(it.Audience||'ALL') : 'ALL';
+            const curExpires=isEdit? (it.ExpiresAt||'') : '';
+            let deptChecks='';
+            try{
+              const audArr = curAudience==='ALL'? [] : JSON.parse(curAudience);
+              deptChecks = deptListAnn.map(d=> `<label style="display:flex;align-items:center;gap:6px;margin:4px 0;"><input type="checkbox" value="${escapeHtml(d.name)}" ${audArr.indexOf(d.name)!==-1?'checked':''}> ${escapeHtml(d.name)}</label>`).join('');
+            }catch(e){ deptChecks = deptListAnn.map(d=> `<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" value="${escapeHtml(d.name)}"> ${escapeHtml(d.name)}</label>`).join(''); }
+            Modal.open({
+              title: isEdit?'Edit Pengumuman':'Buat Pengumuman', size:'lg',
+              bodyHtml: `
+                <div class="field"><label>Judul <span class="req">*</span></label><input class="input" id="ann-title" value="${escapeHtml(curTitle)}" placeholder="Judul pengumuman"></div>
+                <div class="field"><label>Audience <span class="req">*</span></label>
+                  <select class="select" id="ann-audience-mode" style="max-width:220px;margin-bottom:8px;">
+                    <option value="ALL" ${curAudience==='ALL'?'selected':''}>Semua Staff</option>
+                    <option value="DEPT" ${curAudience!=='ALL'?'selected':''}>Per Departemen</option>
+                  </select>
+                  <div id="ann-dept-box" style="${curAudience!=='ALL'?'':'display:none;'} border:1px solid var(--c-border); border-radius:var(--radius-md); padding:8px; max-height:120px; overflow:auto;">${deptChecks || '<span class="text-2">Memuat departemen...</span>'}</div>
+                </div>
+                <div class="field"><label>Isi <span class="req">*</span></label><div id="ann-editor" style="min-height:160px; background:#fff;"></div><div class="text-2" style="font-size:11px;margin-top:4px;">Rich text: Bold/Italic/Underline/List/Link. Tanpa gambar.</div></div>
+                <div class="field"><label>Kadaluarsa (opsional)</label><input class="input" type="date" id="ann-expires" value="${curExpires}" style="max-width:180px;"><div class="text-2" style="font-size:11px;">Kosongkan = tidak kadaluarsa. Lewat tanggal ini tidak muncul di notifikasi.</div></div>
+                <div class="field"><label>Status awal</label><select class="select" id="ann-status" style="max-width:180px;"><option value="Draft" ${!isEdit||curAudience?'selected':''}>Draft</option><option value="Published">Langsung Publish (push)</option></select></div>
+              `,
+              actions: [{label:'Batal',cls:'btn-outline'}, {label: isEdit?'Simpan':'Buat', cls:'btn-primary', close:false, onClick: doSave}]
+            });
+            const modeEl=$('#ann-audience-mode'), boxEl=$('#ann-dept-box');
+            if(modeEl) modeEl.onchange=()=>{ boxEl.style.display = modeEl.value==='DEPT' ? '' : 'none'; };
+            ensureQuill_().then(Quill=>{
+              const q=new Quill('#ann-editor', {theme:'snow', modules:{toolbar:[['bold','italic','underline'],[{list:'ordered'},{list:'bullet'}],['link','clean']]}});
+              if(curBody) q.clipboard.dangerouslyPasteHTML(curBody);
+              Modal._quill=q;
+            }).catch(err=>Toast.show('error',err.message));
+            function doSave(){
+              const title=$('#ann-title').value.trim();
+              const expires=$('#ann-expires').value.trim();
+              const status=$('#ann-status').value;
+              let audience='ALL';
+              const mode=$('#ann-audience-mode').value;
+              if(mode==='DEPT'){
+                const checked=$$('#ann-dept-box input:checked').map(c=>c.value.trim()).filter(Boolean);
+                if(!checked.length){ Toast.show('error','Pilih minimal 1 departemen'); return; }
+                audience=JSON.stringify(checked);
+              }
+              const quill=Modal._quill;
+              const bodyHtml= quill ? quill.root.innerHTML.trim() : '';
+              const textOnly= bodyHtml.replace(/<[^>]*>/g,'').trim();
+              if(!title){ Toast.show('error','Judul wajib diisi'); return; }
+              if(textOnly.length<3){ Toast.show('error','Isi minimal 3 karakter'); return; }
+              if(expires && isNaN(new Date(expires).getTime())){ Toast.show('error','Tanggal kadaluarsa tidak valid'); return; }
+              const btn=$$('#modal-foot button').pop(); if(btn){ btn.disabled=true; btn.innerHTML='<div class="spinner"></div><span>Menyimpan...</span>'; }
+              const payload={title, bodyHtml, audience, expiresAt:expires, status};
+              const p = isEdit ? AnnouncementService.update(existingId, payload) : AnnouncementService.create(payload);
+              p.then(()=>{ Toast.show('success', isEdit?'Diperbarui':'Pengumuman dibuat'+(status==='Published'?' & dipublish':'')); Modal.close(); loadAnns(); }).catch(err=>{ Toast.show('error',err.message); if(btn){btn.disabled=false; btn.innerHTML=isEdit?'Simpan':'Buat';}}).finally(()=>{ if(btn) btn.disabled=false; });
+            }
+          }
+          $('#btn-add-ann').onclick=()=> openAnnModal(null);
+        },
+        announcements() {
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Announcements</h3><button class="btn btn-primary btn-sm" id="btn-add-ann">${ic('plus')}<span>Buat Pengumuman</span></button></div><div id="ad-ann"></div>`;
+          let allAnns = [];
+          let deptListAnn = [];
+          AdminService.departments().then(d => { deptListAnn = d.filter(x=>x.active); }).catch(()=>{});
+          function audienceBadge(aud){
+            const a=String(aud||'ALL');
+            if(a==='ALL') return '<span class="badge badge-info">Semua</span>';
+            try{ const arr=JSON.parse(a); if(Array.isArray(arr)) return arr.map(x=>`<span class="badge badge-neutral" style="margin:2px;">${escapeHtml(x)}</span>`).join(' '); }catch(e){}
+            return `<span class="badge badge-neutral">${escapeHtml(a)}</span>`;
+          }
+          const dtAnn = DataTable($('#ad-ann'), {
+            columns: [
+              { key: 'Title', label: 'Judul', sortable:true, render: r=> `<div style="font-weight:600;">${escapeHtml(r.Title)}</div><div class="text-2" style="font-size:11px;">${escapeHtml(String(r.BodyHtml||'').replace(/<[^>]*>/g,' ').substring(0,90))}</div>` },
+              { key: 'Audience', label: 'Audience', render: r=> audienceBadge(r.Audience) },
+              { key: 'Status', label: 'Status', render: r=> r.Status==='Published' ? '<span class="badge badge-success">Published</span>' : r.Status==='Draft' ? '<span class="badge badge-warning">Draft</span>' : '<span class="badge badge-neutral">Archived</span>' },
+              { key: 'CreatedAt', label: 'Dibuat', sortable:true, render: r=> r.CreatedAt ? fmtDateTime(r.CreatedAt) : '—' },
+              { key: 'ExpiresAt', label: 'Kadaluarsa', render: r=> r.ExpiresAt ? fmtDate(r.ExpiresAt) : '<span class="text-2">—</span>' },
+              { key: '_actions', label:'', render: r=> `<div class="dt-row-actions">
+                ${r.Status==='Draft'?`<button class="btn btn-ghost btn-sm" data-pub="${r.AnnouncementID}" title="Publish">${ic('announcement')}</button><button class="btn btn-ghost btn-icon" data-edit="${r.AnnouncementID}" title="Edit">${ic('edit')}</button>`:''}
+                ${r.Status==='Published'?`<button class="btn btn-ghost btn-sm" data-resend="${r.AnnouncementID}" title="Kirim Ulang Push">${ic('announcement')}</button><button class="btn btn-ghost btn-sm" data-archive="${r.AnnouncementID}" title="Archive">${ic('close')}</button>`:''}
+                <button class="btn btn-ghost btn-icon" data-view="${r.AnnouncementID}" title="Lihat">${ic('search')}</button>
+                <button class="btn btn-ghost btn-icon" data-del="${r.AnnouncementID}" title="Hapus">${ic('delete')}</button>
+              </div>` }
+            ], data:[], loading:true, searchKeys:['Title','Audience','Status'],
+            afterRender(){
+              $$('[data-view]', $('#ad-ann')).forEach(b=> b.onclick=()=> {
+                const it=allAnns.find(x=>x.AnnouncementID===b.dataset.view);
+                Modal.open({title:it.Title, size:'md', bodyHtml:`<div style="font-size:13px; line-height:1.6;">${it.BodyHtml||''}</div><div class="text-2" style="font-size:11px;margin-top:var(--sp-4);">Audience: ${audienceBadge(it.Audience)} · ${it.Status} · ${it.ExpiresAt?'Kadaluarsa '+fmtDate(it.ExpiresAt):'Tanpa kadaluarsa'}</div>`, actions:[{label:'Tutup',cls:'btn-outline'}]});
+              });
+              $$('[data-edit]', $('#ad-ann')).forEach(b=> b.onclick=()=> openAnnModal(b.dataset.edit));
+              $$('[data-pub]', $('#ad-ann')).forEach(b=> b.onclick=()=> {
+                Modal.confirm({title:'Publish pengumuman?', message:'Setelah publish akan masuk ke Notifikasi semua staff sesuai audience dan wajib push. Lanjutkan?', confirmLabel:'Publish', onConfirm:()=>{
+                  AnnouncementService.publish(b.dataset.pub).then(res=>{
+                    const p=res && res.push;
+                    let msg='Pengumuman dipublish.';
+                    if(p){ if(p.ok) msg+=' Push terkirim '+(p.sent!=undefined? p.sent+'/'+(p.total||p.targetCount||'?'):''); else msg+=' Push gagal: '+(p.reason||p.error||p.body||''); }
+                    Toast.show(p && p.ok===false ? 'warning' : 'success', msg); loadAnns();
+                  }).catch(err=>Toast.show('error',err.message));
+                }});
+              });
+              $$('[data-resend]', $('#ad-ann')).forEach(b=> b.onclick=()=> {
+                Modal.confirm({title:'Kirim ulang push?', message:'Kirim ulang notifikasi push untuk pengumuman Published ini ke semua target audience? In-app sudah muncul, ini hanya push ulang.', confirmLabel:'Kirim Push', onConfirm:()=>{
+                  const btn=b; const orig=btn.innerHTML; btn.disabled=true; btn.innerHTML='<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div>';
+                  AnnouncementService.resendPush(b.dataset.resend).then(res=>{
+                    const p=res && res.push;
+                    let msg='Push dikirim ulang.';
+                    if(p){ if(p.ok) msg+=' ('+(p.sent!=undefined? p.sent+'/'+(p.total||p.targetCount||'?'):'')+')'; else msg+=' Gagal: '+(p.reason||p.error||''); }
+                    Toast.show(p && p.ok===false ? 'warning' : 'success', msg);
+                  }).catch(err=>Toast.show('error',err.message)).finally(()=>{ btn.disabled=false; btn.innerHTML=orig; });
+                }});
+              });
+              $$('[data-archive]', $('#ad-ann')).forEach(b=> b.onclick=()=>{
+                Modal.confirm({title:'Arsipkan?', message:'Pengumuman akan diarsipkan dan tidak muncul lagi di notifikasi.', confirmLabel:'Arsipkan', onConfirm:(btn)=>{
+                  const restoreRow = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div>');
+                  const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Mengarsipkan...</span>');
+                  AnnouncementService.archive(b.dataset.archive).then(()=>{ Toast.show('success','Diarsipkan.'); loadAnns(); Modal.close(); }).catch(err=>{ Toast.show('error',err.message); restoreRow(); restore(); });
+                }});
+              });
+              $$('[data-del]', $('#ad-ann')).forEach(b=> b.onclick=()=>{
+                Modal.confirm({title:'Hapus permanen?', message:'Hapus pengumuman ini permanen?', confirmLabel:'Hapus', danger:true, onConfirm:(btn)=>{
+                  const restoreRow = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div>');
+                  const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Menghapus...</span>');
+                  AnnouncementService.remove(b.dataset.del).then(()=>{ Toast.show('success','Dihapus.'); loadAnns(); Modal.close(); }).catch(err=>{ Toast.show('error',err.message); restoreRow(); restore(); });
+                }});
+              });
+            }
+          });
+          function loadAnns(){ AnnouncementService.listAdmin().then(d=>{ allAnns=d; dtAnn.setData(d); }).catch(err=>Toast.show('error',err.message)); }
+          loadAnns();
+          function ensureQuill_(){
+            return new Promise((resolve,reject)=>{
+              if(window.Quill) return resolve(window.Quill);
+              const css=document.createElement('link'); css.rel='stylesheet'; css.href='https://cdn.quilljs.com/1.3.6/quill.snow.css'; document.head.appendChild(css);
+              const s=document.createElement('script'); s.src='https://cdn.quilljs.com/1.3.6/quill.min.js';
+              s.onload=()=> resolve(window.Quill);
+              s.onerror=()=> reject(new Error('Gagal memuat editor'));
+              document.head.appendChild(s);
+            });
+          }
+          function openAnnModal(existingId){
+            const isEdit=!!existingId;
+            const it=isEdit? allAnns.find(x=>x.AnnouncementID===existingId):null;
+            const curTitle=isEdit? it.Title : '';
+            const curBody=isEdit? it.BodyHtml : '';
+            const curAudience=isEdit? String(it.Audience||'ALL') : 'ALL';
+            const curExpires=isEdit? (it.ExpiresAt||'') : '';
+            let deptChecks='';
+            try{
+              const audArr = curAudience==='ALL'? [] : JSON.parse(curAudience);
+              deptChecks = deptListAnn.map(d=> `<label style="display:flex;align-items:center;gap:6px;margin:4px 0;"><input type="checkbox" value="${escapeHtml(d.name)}" ${audArr.indexOf(d.name)!==-1?'checked':''}> ${escapeHtml(d.name)}</label>`).join('');
+            }catch(e){ deptChecks = deptListAnn.map(d=> `<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" value="${escapeHtml(d.name)}"> ${escapeHtml(d.name)}</label>`).join(''); }
+            Modal.open({
+              title: isEdit?'Edit Pengumuman':'Buat Pengumuman', size:'lg',
+              bodyHtml: `
+                <div class="field"><label>Judul <span class="req">*</span></label><input class="input" id="ann-title" value="${escapeHtml(curTitle)}" placeholder="Judul pengumuman"></div>
+                <div class="field"><label>Audience <span class="req">*</span></label>
+                  <select class="select" id="ann-audience-mode" style="max-width:220px;margin-bottom:8px;">
+                    <option value="ALL" ${curAudience==='ALL'?'selected':''}>Semua Staff</option>
+                    <option value="DEPT" ${curAudience!=='ALL'?'selected':''}>Per Departemen</option>
+                  </select>
+                  <div id="ann-dept-box" style="${curAudience!=='ALL'?'':'display:none;'} border:1px solid var(--c-border); border-radius:var(--radius-md); padding:8px; max-height:120px; overflow:auto;">${deptChecks || '<span class="text-2">Memuat departemen...</span>'}</div>
+                </div>
+                <div class="field"><label>Isi <span class="req">*</span></label><div id="ann-editor" style="min-height:160px; background:#fff;"></div><div class="text-2" style="font-size:11px;margin-top:4px;">Rich text: Bold/Italic/Underline/List/Link. Tanpa gambar.</div></div>
+                <div class="field"><label>Kadaluarsa (opsional)</label><input class="input" type="date" id="ann-expires" value="${curExpires}" style="max-width:180px;"><div class="text-2" style="font-size:11px;">Kosongkan = tidak kadaluarsa. Lewat tanggal ini tidak muncul di notifikasi.</div></div>
+                <div class="field"><label>Status awal</label><select class="select" id="ann-status" style="max-width:180px;"><option value="Draft" ${!isEdit||curAudience?'selected':''}>Draft</option><option value="Published">Langsung Publish (push)</option></select></div>
+              `,
+              actions: [{label:'Batal',cls:'btn-outline'}, {label: isEdit?'Simpan':'Buat', cls:'btn-primary', close:false, onClick: doSave}]
+            });
+            const modeEl=$('#ann-audience-mode'), boxEl=$('#ann-dept-box');
+            if(modeEl) modeEl.onchange=()=>{ boxEl.style.display = modeEl.value==='DEPT' ? '' : 'none'; };
+            ensureQuill_().then(Quill=>{
+              const q=new Quill('#ann-editor', {theme:'snow', modules:{toolbar:[['bold','italic','underline'],[{list:'ordered'},{list:'bullet'}],['link','clean']]}});
+              if(curBody) q.clipboard.dangerouslyPasteHTML(curBody);
+              Modal._quill=q;
+            }).catch(err=>Toast.show('error',err.message));
+            function doSave(){
+              const title=$('#ann-title').value.trim();
+              const expires=$('#ann-expires').value.trim();
+              const status=$('#ann-status').value;
+              let audience='ALL';
+              const mode=$('#ann-audience-mode').value;
+              if(mode==='DEPT'){
+                const checked=$$('#ann-dept-box input:checked').map(c=>c.value.trim()).filter(Boolean);
+                if(!checked.length){ Toast.show('error','Pilih minimal 1 departemen'); return; }
+                audience=JSON.stringify(checked);
+              }
+              const quill=Modal._quill;
+              const bodyHtml= quill ? quill.root.innerHTML.trim() : '';
+              const textOnly= bodyHtml.replace(/<[^>]*>/g,'').trim();
+              if(!title){ Toast.show('error','Judul wajib diisi'); return; }
+              if(textOnly.length<3){ Toast.show('error','Isi minimal 3 karakter'); return; }
+              if(expires && isNaN(new Date(expires).getTime())){ Toast.show('error','Tanggal kadaluarsa tidak valid'); return; }
+              const btn=$$('#modal-foot button').pop(); if(btn){ btn.disabled=true; btn.innerHTML='<div class="spinner"></div><span>Menyimpan...</span>'; }
+              const payload={title, bodyHtml, audience, expiresAt:expires, status};
+              const p = isEdit ? AnnouncementService.update(existingId, payload) : AnnouncementService.create(payload);
+              p.then(res=>{
+                let msg=isEdit?'Diperbarui':'Pengumuman dibuat'+(status==='Published'?' & dipublish':'');
+                const push=res && (res._push || res.push);
+                if(status==='Published' && push){ if(push.ok) msg+=' Push '+(push.sent!=undefined? push.sent+'/'+(push.total||push.targetCount||'?'):'')+' terkirim'; else msg+=' Push gagal: '+(push.reason||push.error||push.body||''); }
+                Toast.show(push && push.ok===false ? 'warning' : 'success', msg); Modal.close(); loadAnns();
+              }).catch(err=>{ Toast.show('error',err.message); if(btn){btn.disabled=false; btn.innerHTML=isEdit?'Simpan':'Buat';}}).finally(()=>{ if(btn) btn.disabled=false; });
+            }
+          }
+          $('#btn-add-ann').onclick=()=> openAnnModal(null);
+        },
+        settings() {
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-body"><div class="section-loader"><div class="spinner"></div></div></div>`;
+          AdminService.getSettings().then(s => {
+            if (!s || typeof s !== 'object') { body.innerHTML = '<div class="card-body"><div class="text-2">Pengaturan tidak bisa dimuat. Muat ulang halaman (Ctrl+Shift+R) dan coba lagi.</div></div>'; return; }
+            const mt = s.maintenance_mode === 'true' || s.maintenance_mode === true;
+            body.innerHTML = `
+          <div class="card-body">
+          <div class="field"><label>Radius GPS Absensi (meter)</label><input class="input" id="st-radius" value="${s.gps_radius_m || 100}" style="max-width:180px;"></div>
+          <div class="grid grid-2" style="gap:var(--sp-4);">
+            <div class="field"><label>Latitude Kantor</label><input class="input" type="number" step="any" id="st-lat" value="${s.restaurant_lat != null && s.restaurant_lat !== '' ? s.restaurant_lat : -8.8188761}"></div>
+            <div class="field"><label>Longitude Kantor</label><input class="input" type="number" step="any" id="st-lng" value="${s.restaurant_lng != null && s.restaurant_lng !== '' ? s.restaurant_lng : 115.1156128}"></div>
+          </div>
+          <div class="field"><label>Toleransi Keterlambatan (menit)</label><input class="input" id="st-tolerance" value="${s.late_tolerance_min || 15}" style="max-width:180px;"></div>
+          <div class="field"><label>Perbarui Status Telat Catatan Lama</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Hitung ulang status Late/On Time memakai ShiftMaster &amp; toleransi terbaru (mis. setelah jam mulai shift dikoreksi di spreadsheet).</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><input type="date" class="input" id="st-recalc-from" style="max-width:170px;"><span class="text-2">s/d</span><input type="date" class="input" id="st-recalc-to" style="max-width:170px;"><button class="btn btn-outline" id="btn-recalc-status">${ic('clock')}<span>Hitung Ulang</span></button></div></div>
+          <div class="field"><label>Perbaiki Format Tanggal/Jam ISO</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Ubah tanggal/jam di Attendance &amp; Requests yang masih berformat ISO menjadi normal (YYYY-MM-DD &amp; HH:MM).</div><button class="btn btn-outline" id="btn-repair-iso">${ic('clock')}<span>Perbaiki Data Sekarang</span></button></div>
+          <div class="field"><label>Audit Konsistensi Absensi</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Cari baris Attendance yang tidak konsisten: selfie di Drive tapi tanpa clock-in, baris tanpa jam, atau jam lengkap tanpa foto. Baris sebelum tanggal cutoff (data migrasi) diabaikan.</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span class="text-2" style="font-size:12px;">Abaikan data lama ≤</span><input type="date" class="input" id="st-audit-cutoff" value="${s.audit_legacy_cutoff || '2026-08-07'}" style="max-width:170px;"><button class="btn btn-outline" id="btn-audit-att">${ic('search')}<span>Audit Sekarang</span></button></div></div>
+          <div class="field"><label>Isi Otomatis Hari Libur / Off / PH / Cuti / On-Call</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Setiap hari pada jam yang diatur, sistem membaca Roster dan membuat baris Attendance untuk karyawan yang kodenya ada di daftar, jadi report lengkap tanpa clock-in. Baris tidak dibuat ganda &amp; akan di-upgrade jika karyawan ternyata clock-in.</div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div class="toggle ${s.auto_fill_enabled === 'true' || s.auto_fill_enabled === true ? 'on' : ''}" id="st-autofill-enable" title="Aktifkan isi otomatis"></div><span class="text-2">Aktif</span></div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:var(--sp-2);"><span class="text-2" style="font-size:12px;">Jam (0–23):</span><input class="input" id="st-autofill-hour" value="${s.auto_fill_hour != null ? s.auto_fill_hour : 10}" style="max-width:80px;"><span class="text-2" style="font-size:12px;">Kode:</span><input class="input" id="st-autofill-codes" value="${s.auto_fill_codes || 'OFF,EXOFF,DC,PH,AL,UPL,ON'}" style="min-width:240px;"></div></div>
+          <div class="field"><label>Isi Otomatis Sekarang (Backfill)</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Jalankan pengisian manual untuk rentang tanggal (mis. periode yang sudah lewat).</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><input type="date" class="input" id="st-autofill-from" style="max-width:170px;"><span class="text-2">s/d</span><input type="date" class="input" id="st-autofill-to" style="max-width:170px;"><button class="btn btn-outline" id="btn-run-autofill">${ic('clock')}<span>Isi Sekarang</span></button></div></div>
+          <div class="field"><label>Folder Drive &mdash; Foto Profil</label><input class="input" id="st-drive-profile" value="${s.drive_profile_folder_id || ''}" placeholder="ID folder (dari URL Drive). Kosongkan = otomatis dibuat."></div>
+          <div class="field"><label>Folder Drive &mdash; Surat Dokter (Sick Leave)</label><input class="input" id="st-drive-sick" value="${s.drive_sickleave_folder_id || ''}" placeholder="ID folder (dari URL Drive). Kosongkan = otomatis dibuat."></div>
+          <div class="field"><label>Folder Drive &mdash; Selfie Absensi</label><input class="input" id="st-drive-selfie" value="${s.attendance_selfie_folder_id || ''}" placeholder="ID folder (dari URL Drive). Kosongkan = otomatis dibuat."></div>
+          <div class="text-2" style="font-size:12px;">Cara ambil ID folder: buka folder di Google Drive &rarr; salin bagian ID di URL (<span class="mono">drive.google.com/drive/folders/&lt;ID&gt;</span>). Foto profil, surat dokter, &amp; selfie absensi disimpan di Drive, bukan di sel spreadsheet.</div>
+          <div class="field"><label>Pengaturan Payroll</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Komponen payroll (income/deduction), aset slip gaji (logo, tanda tangan, font), identitas slip (penandatangan, perusahaan, lokasi) &mdash; dibuka di modal terpisah.</div><button class="btn btn-outline" id="btn-open-payroll-settings">${ic('settings')}<span>Buka Payroll Settings</span></button></div>
+          <div class="field"><label>Penyimpanan Selfie Absensi</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Selfie dari periode yang sudah selesai otomatis dihapus permanen saat clock-in pertama di periode baru. Jalankan pembersihan sekarang:</div><button class="btn btn-outline" id="btn-cleanup-selfies">${ic('delete')}<span>Bersihkan Foto Absensi Lama</span></button></div>
+          <div class="field"><label>Backfill Request Lewat</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Approved lewat tapi attendance belum kecatet — <b>hanya Early Leave</b> untuk sementara. Pilih periode (26-25) atau kosongkan untuk semua lewat.</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><input class="input" type="month" id="backfill-month" style="max-width:170px;"><button class="btn btn-outline" id="btn-backfill-preview">${ic('search')}<span>Preview Early Leave</span></button><button class="btn btn-outline" id="btn-backfill-run">${ic('clock')}<span>Jalankan Early Leave</span></button><span class="text-2" style="font-size:11px;" id="backfill-hint"></span></div><div class="text-2" style="font-size:11px;margin-top:6px;color:var(--c-text-2);" id="backfill-result"></div></div>
+          <div class="field"><label>Diagnostik Push Notification</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Cek konfigurasi push, lihat device yang terdaftar, dan kirim uji coba ke akun Anda sendiri. Announcement memakai mekanisme yang sama &mdash; kalau "Sinkron Worker" gagal, semua push (termasuk announcement) tidak terkirim.</div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-outline" id="btn-push-health">${ic('search')}<span>Cek Konfigurasi</span></button><button class="btn btn-outline" id="btn-push-subs">${ic('employee')}<span>Daftar Device</span></button><button class="btn btn-outline" id="btn-push-test">${ic('announcement')}<span>Kirim Uji</span></button></div><div id="push-diag-out" style="margin-top:var(--sp-3);"></div></div>
+          <div class="field" style="margin-top:6px;"><label>Mode Maintenance</label><div style="display:flex;align-items:center;gap:10px;"><div class="toggle ${mt ? 'on' : ''}" id="st-maintenance" title="Aktifkan mode maintenance"></div><div class="text-2" style="font-size:12px;">Saat aktif, semua pengguna melihat halaman pemeliharaan dan halaman menyegarkan otomatis saat mode dimatikan.</div></div></div>
+          <button class="btn btn-primary" id="btn-save-settings">${ic('save')}<span>Simpan Pengaturan</span></button>
+          </div>`;
+            $('#st-autofill-enable').onclick = () => {
+              const t = $('#st-autofill-enable');
+              const next = !t.classList.contains('on');
+              AdminService.updateSettings({ auto_fill_enabled: next })
+                .then(() => { t.classList.toggle('on'); Toast.show('success', next ? 'Isi otomatis aktif — trigger harian dibuat.' : 'Isi otomatis nonaktif — trigger dihapus.'); })
+                .catch(err => Toast.show('error', err.message));
+            };
+            $('#st-maintenance').onclick = () => {
+              const t = $('#st-maintenance');
+              const next = !t.classList.contains('on');
+              AdminService.updateSettings({ maintenance_mode: next }).then(() => { t.classList.toggle('on'); Toast.show('success', next ? 'Mode maintenance aktif.' : 'Mode maintenance dimatikan.'); })
+                .catch(err => Toast.show('error', err.message));
+            };
+            $('#btn-cleanup-selfies').onclick = () => {
+              Modal.confirm({
+                title: 'Bersihkan foto absensi lama?', message: 'Semua selfie dari periode sebelum periode berjalan akan dihapus permanen dari Drive (tidak bisa dikembalikan). Foto periode berjalan tidak tersentuh.', confirmLabel: 'Bersihkan', danger: true, onConfirm: () => {
+                  const btn = $('#btn-cleanup-selfies'); btn.disabled = true; btn.innerHTML = '<div class="spinner"></div><span>Membersihkan...</span>';
+                  AdminService.cleanupSelfies()
+                    .then(res => { btn.disabled = false; btn.innerHTML = ic('delete') + '<span>Bersihkan Foto Absensi Lama</span>'; Toast.show('success', res.deleted ? res.deleted + ' file selfie dihapus.' : 'Tidak ada foto lama untuk dihapus.'); })
+                    .catch(err => { btn.disabled = false; btn.innerHTML = ic('delete') + '<span>Bersihkan Foto Absensi Lama</span>'; Toast.show('error', err.message); });
+                }
+              });
+            };
+            $('#btn-push-health').onclick = () => {
+              const btn = $('#btn-push-health');
+              const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Memeriksa...</span>');
+              const out = $('#push-diag-out');
+              AdminService.pushHealth()
+                .then(res => {
+                  const rows = (res && res.checks) || [];
+                  out.innerHTML = `<div class="badge ${res && res.ok ? 'badge-success' : 'badge-danger'}">${res && res.ok ? 'Semua konfigurasi OK' : 'Ada masalah — lihat detail'}</div><div style="margin-top:var(--sp-2);">${rows.map(c => `<div style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--c-border);"><span class="badge ${c.ok ? 'badge-success' : 'badge-danger'}">${c.ok ? 'OK' : 'GAGAL'}</span><div><div style="font-size:13px;font-weight:600;" class="mono">${escapeHtml(c.name)}</div><div class="text-2" style="font-size:12px;">${escapeHtml(String(c.detail == null ? '' : c.detail))}</div></div></div>`).join('')}</div>`;
+                })
+                .catch(err => { out.innerHTML = `<div class="text-2" style="font-size:12px;color:var(--c-danger);">Gagal: ${escapeHtml(err.message)}</div>`; })
+                .finally(() => restore());
+            };
+            $('#btn-push-subs').onclick = () => {
+              const btn = $('#btn-push-subs');
+              const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Memuat...</span>');
+              const out = $('#push-diag-out');
+              AdminService.pushSubs()
+                .then(rows => {
+                  if (!rows || !rows.length) { out.innerHTML = '<div class="text-2" style="font-size:12px;color:var(--c-danger);">Belum ada device terdaftar. Buka Akun Saya di HP/PC &rarr; nyalakan toggle Notifikasi Push.</div>'; return; }
+                  out.innerHTML = `<div class="text-2" style="font-size:12px;margin-bottom:6px;">${rows.length} device terdaftar:</div>` + rows.map(r => `<div style="display:flex;gap:8px;padding:5px 0;border-bottom:1px solid var(--c-border);font-size:12px;"><span class="badge ${r.employeeId ? 'badge-info' : 'badge-neutral'}">${r.employeeId ? escapeHtml(r.employeeId) : 'tanpa EmployeeID'}</span><span class="mono">${escapeHtml(r.username || '?')}</span><span class="text-2">${escapeHtml(r.origin || '')}</span></div>`).join('');
+                })
+                .catch(err => { out.innerHTML = `<div class="text-2" style="font-size:12px;color:var(--c-danger);">Gagal: ${escapeHtml(err.message)}</div>`; })
+                .finally(() => restore());
+            };
+            $('#btn-push-test').onclick = () => {
+              const btn = $('#btn-push-test');
+              const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Mengirim...</span>');
+              AdminService.pushTest()
+                .then(res => {
+                  if (res && res.ok) Toast.show('success', 'Push uji terkirim ke device akun ini.');
+                  else Toast.show('error', 'Gagal: ' + ((res && (res.reason || res.error || res.body)) || 'tidak diketahui') + (res && res.code ? ' (HTTP ' + res.code + ')' : ''));
+                })
+                .catch(err => Toast.show('error', err.message))
+                .finally(() => restore());
+            };
+            $('#btn-save-settings').onclick = () => {
+              const btn = $('#btn-save-settings');
+              const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Menyimpan...</span>');
+              AdminService.updateSettings({ gps_radius_m: Number($('#st-radius').value), late_tolerance_min: Number($('#st-tolerance').value), drive_profile_folder_id: $('#st-drive-profile').value.trim(), drive_sickleave_folder_id: $('#st-drive-sick').value.trim(), attendance_selfie_folder_id: $('#st-drive-selfie').value.trim(), auto_fill_enabled: $('#st-autofill-enable').classList.contains('on'), auto_fill_hour: Number($('#st-autofill-hour').value), auto_fill_codes: $('#st-autofill-codes').value.trim() })
+                .then(() => Toast.show('success', 'Pengaturan sistem disimpan. Trigger isi otomatis disinkronkan.'))
+                 .catch(err => Toast.show('error', err.message)).finally(() => restore());
+             };
+             $('#btn-open-payroll-settings').onclick = () => {
+               const openBtn = $('#btn-open-payroll-settings');
+               openBtn.disabled = true; openBtn.innerHTML = '<div class="spinner"></div><span>Membuka...</span>';
+               Promise.all([PayrollService.components(), AdminService.getSettings()])
+                 .then(([pcRes, s2]) => {
+                   openBtn.disabled = false; openBtn.innerHTML = ic('settings') + '<span>Buka Payroll Settings</span>';
+                   const comps = (pcRes && pcRes.components && pcRes.components.length) ? pcRes.components : [];
+                   const defaults = (pcRes && pcRes.defaults && pcRes.defaults.length) ? pcRes.defaults : comps;
+                   Modal.open({
+                     title: 'Payroll Settings', size: 'lg', bodyHtml: `
+                   <div class="field"><label>Komponen Payroll (JSON)</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Daftar komponen income/deduction. Setiap entri: <span class="mono">{type:'income'|'deduct', label:'...', key:'...', aliases:['...'], exportKey:'...'}</span>. Urutan menentukan tampilan PDF &amp; template. Tambah komponen baru di sini = template, PDF, import &amp; export otomatis ikut.</div><textarea id="ps-components" class="input mono" rows="12" style="font-family:var(--font-mono);">${escapeHtml(JSON.stringify(comps, null, 2))}</textarea></div>
+                   <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:var(--sp-4);"><button class="btn btn-outline" id="btn-ps-default">${ic('undo')}<span>Gunakan Default</span></button><span class="text-2" style="font-size:12px;" id="ps-comp-status"></span></div>
+                   <div class="grid grid-2" style="gap:var(--sp-4);margin-bottom:var(--sp-4);"><div><div class="text-2" style="font-size:12px;font-weight:600;margin-bottom:var(--sp-2);">Income</div><ol id="ps-preview-income" class="text-2" style="font-size:12px;margin:0;padding-left:18px;line-height:1.8;"></ol></div><div><div class="text-2" style="font-size:12px;font-weight:600;margin-bottom:var(--sp-2);">Deduction</div><ol id="ps-preview-deduct" class="text-2" style="font-size:12px;margin:0;padding-left:18px;line-height:1.8;"></ol></div></div>
+                   <div class="field" style="border-top:1px solid var(--border);padding-top:var(--sp-4);"><label>Aset Slip Gaji</label><div class="grid grid-2" style="gap:var(--sp-2);"><div class="field"><label class="text-2">Logo (PDF)</label><input class="input" id="ps-logo" value="${s2.payslip_logo_file_id || ''}" placeholder="ID file Drive"></div><div class="field"><label class="text-2">Tanda Tangan (PNG/JPG)</label><input class="input" id="ps-signature" value="${s2.payslip_signature_file_id || ''}" placeholder="ID file Drive"></div><div class="field"><label class="text-2">Font Regular</label><input class="input" id="ps-font-regular" value="${s2.payslip_font_regular_file_id || ''}" placeholder="ID file Drive"></div><div class="field"><label class="text-2">Font Medium</label><input class="input" id="ps-font-medium" value="${s2.payslip_font_medium_file_id || ''}" placeholder="ID file Drive"></div><div class="field"><label class="text-2">Font SemiBold</label><input class="input" id="ps-font-semibold" value="${s2.payslip_font_semibold_file_id || ''}" placeholder="ID file Drive"></div><div class="field"><label class="text-2">Font Bold</label><input class="input" id="ps-font-bold" value="${s2.payslip_font_bold_file_id || ''}" placeholder="ID file Drive"></div></div></div>
+                   <div class="field"><label>Upload Aset (Logo/Signature/Font)</label><div class="grid grid-2" style="gap:var(--sp-2);"><input class="input" type="file" accept="image/*" id="ps-inp-logo"><input class="input" type="file" accept="image/*" id="ps-inp-signature"><input class="input" type="file" accept=".ttf,.woff,.woff2" id="ps-inp-font-regular"><input class="input" type="file" accept=".ttf,.woff,.woff2" id="ps-inp-font-medium"><input class="input" type="file" accept=".ttf,.woff,.woff2" id="ps-inp-font-semibold"><input class="input" type="file" accept=".ttf,.woff,.woff2" id="ps-inp-font-bold"></div><button class="btn btn-outline" id="btn-ps-upload-assets" style="margin-top:var(--sp-2);">${ic('save')}<span>Upload ke Drive</span></button></div>
+                   <div class="grid grid-2" style="gap:var(--sp-2);"><div class="field"><label class="text-2">Penandatangan</label><input class="input" id="ps-penandatangan" value="${escapeHtml(s2.payslip_penandatangan || '')}"></div><div class="field"><label class="text-2">Perusahaan</label><input class="input" id="ps-perusahaan" value="${escapeHtml(s2.payslip_perusahaan || 'Feast Uluwatu')}"></div><div class="field"><label class="text-2">Lokasi</label><input class="input" id="ps-lokasi" value="${escapeHtml(s2.payslip_lokasi || 'Badung')}"></div></div>`,
+                     actions: [
+                       { label: 'Batal', cls: 'btn-outline' },
+                       { label: 'Simpan Payroll Settings', cls: 'btn-primary', close: false, onClick: () => savePayrollSettingsModal_() }
+                     ]
+                   });
+                   const preview = () => {
+                     try {
+                       const arr = JSON.parse($('#ps-components').value);
+                       if (!Array.isArray(arr)) throw new Error('harus array');
+                       const ok = arr.every(c => c && (c.type === 'income' || c.type === 'deduct') && c.label && c.key);
+                       if (!ok) throw new Error('ada entri tidak lengkap');
+                       $('#ps-preview-income').innerHTML = arr.filter(c => c.type === 'income').map((c, i) => `<li>${i + 1}. ${escapeHtml(c.label)} <span class="mono" style="opacity:.6">[${escapeHtml(c.key)}]</span></li>`).join('') || '<li style="opacity:.5">kosong</li>';
+                       $('#ps-preview-deduct').innerHTML = arr.filter(c => c.type === 'deduct').map((c, i) => `<li>${i + 1}. ${escapeHtml(c.label)} <span class="mono" style="opacity:.6">[${escapeHtml(c.key)}]</span></li>`).join('') || '<li style="opacity:.5">kosong</li>';
+                       $('#ps-comp-status').textContent = arr.length + ' komponen';
+                     } catch (e) {
+                       $('#ps-preview-income').innerHTML = ''; $('#ps-preview-deduct').innerHTML = '';
+                       $('#ps-comp-status').innerHTML = '<span style="color:var(--c-danger)">JSON tidak valid: ' + escapeHtml(e.message) + '</span>';
+                     }
+                   };
+                   $('#ps-components').addEventListener('input', preview);
+                   preview();
+                   $('#btn-ps-default').onclick = () => {
+                     $('#ps-components').value = JSON.stringify(defaults, null, 2); preview();
+                     Toast.show('info', 'Daftar komponen direset ke default. Klik Simpan untuk menyimpan.');
+                   };
+                   $('#btn-ps-upload-assets').onclick = () => {
+                     const fileToDataUri = (file) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(file); });
+                     const queue = [
+                       { id: 'ps-inp-logo', kind: 'payslip_logo_file_id', out: 'ps-logo' },
+                       { id: 'ps-inp-signature', kind: 'payslip_signature_file_id', out: 'ps-signature' },
+                       { id: 'ps-inp-font-regular', kind: 'payslip_font_regular_file_id', out: 'ps-font-regular' },
+                       { id: 'ps-inp-font-medium', kind: 'payslip_font_medium_file_id', out: 'ps-font-medium' },
+                       { id: 'ps-inp-font-semibold', kind: 'payslip_font_semibold_file_id', out: 'ps-font-semibold' },
+                       { id: 'ps-inp-font-bold', kind: 'payslip_font_bold_file_id', out: 'ps-font-bold' }
+                     ];
+                     const tasks = queue.filter(t => $(t.id).files && $(t.id).files[0]).map(async t => {
+                       const f = $(t.id).files[0];
+                       const uri = await fileToDataUri(f);
+                       return AdminService.uploadAsset(t.kind, uri, f.name).then(r => { $(t.out).value = r.fileId; });
+                     });
+                     if (!tasks.length) { Toast.show('error', 'Pilih minimal satu file (logo, tanda tangan, atau font).'); return; }
+                     const btn = $('#btn-ps-upload-assets'); btn.disabled = true; btn.innerHTML = '<div class="spinner"></div><span>Upload...';
+                     Promise.all(tasks).then(() => { btn.disabled = false; btn.innerHTML = ic('save') + '<span>Upload ke Drive</span>'; Toast.show('success', 'Aset berhasil di-upload. Klik "Simpan Payroll Settings".'); })
+                       .catch(err => { btn.disabled = false; btn.innerHTML = ic('save') + '<span>Upload ke Drive</span>'; Toast.show('error', err.message); });
+                   };
+                 })
+                 .catch(err => { openBtn.disabled = false; openBtn.innerHTML = ic('settings') + '<span>Buka Payroll Settings</span>'; Toast.show('error', err.message); });
+             };
+             function savePayrollSettingsModal_() {
+               let comps;
+               try { comps = JSON.parse($('#ps-components').value); }
+               catch (e) { Toast.show('error', 'JSON komponen tidak valid: ' + e.message); return; }
+               if (!Array.isArray(comps) || !comps.length) { Toast.show('error', 'Daftar komponen tidak boleh kosong.'); return; }
+               const ok = comps.every(c => c && (c.type === 'income' || c.type === 'deduct') && String(c.label || '').trim() && String(c.key || '').trim());
+               if (!ok) { Toast.show('error', 'Setiap komponen butuh type, label, dan key.'); return; }
+               const saveBtn = $$('#modal-foot button').pop();
+               if (!saveBtn) return;
+               saveBtn.disabled = true; saveBtn.innerHTML = '<div class="spinner"></div><span>Menyimpan...</span>';
+               AdminService.updateSettings({
+                 payroll_components: JSON.stringify(comps),
+                 payslip_logo_file_id: $('#ps-logo').value.trim(),
+                 payslip_signature_file_id: $('#ps-signature').value.trim(),
+                 payslip_font_regular_file_id: $('#ps-font-regular').value.trim(),
+                 payslip_font_medium_file_id: $('#ps-font-medium').value.trim(),
+                 payslip_font_semibold_file_id: $('#ps-font-semibold').value.trim(),
+                 payslip_font_bold_file_id: $('#ps-font-bold').value.trim(),
+                 payslip_penandatangan: $('#ps-penandatangan').value.trim(),
+                 payslip_perusahaan: $('#ps-perusahaan').value.trim(),
+                 payslip_lokasi: $('#ps-lokasi').value.trim()
+               })
+                 .then(() => { Toast.show('success', 'Payroll settings disimpan. Template & PDF mengikuti daftar komponen.'); Modal.close(); })
+                 .catch(err => { saveBtn.disabled = false; saveBtn.innerHTML = '<span>Simpan Payroll Settings</span>'; Toast.show('error', err.message); });
+             }
+             $('#btn-recalc-status').onclick = () => {
+              const from = $('#st-recalc-from').value, to = $('#st-recalc-to').value;
+              if (!from || !to) { Toast.show('error', 'Isi rentang tanggal mulai dan selesai.'); return; }
+              Modal.confirm({
+                title: 'Hitung ulang status telat?', message: 'Status Late/On Time dan menit keterlambatan pada rentang ' + from + ' s/d ' + to + ' akan dihitung ulang memakai ShiftMaster & toleransi terbaru.', confirmLabel: 'Hitung Ulang', danger: true, onConfirm: () => {
+                  const btn = $('#btn-recalc-status'); btn.disabled = true; btn.innerHTML = '<div class="spinner"></div><span>Menghitung...</span>';
+                  AdminService.recomputeStatus(from, to)
+                    .then(res => { btn.disabled = false; btn.innerHTML = ic('clock') + '<span>Hitung Ulang</span>'; Toast.show('success', res.updated + ' catatan diperbarui.'); })
+                    .catch(err => { btn.disabled = false; btn.innerHTML = ic('clock') + '<span>Hitung Ulang</span>'; Toast.show('error', err.message); });
+                }
+              });
+            };
+            $('#btn-repair-iso').onclick = () => {
+              Modal.confirm({
+                title: 'Perbaiki format ISO?', message: 'Semua tanggal &amp; jam di sheet Attendance dan Requests yang masih berformat ISO akan diubah menjadi format normal (YYYY-MM-DD &amp; HH:MM). Idempoten &amp; aman — hanya menyentuh sel yang benar-benar ISO.', confirmLabel: 'Perbaiki', onConfirm: () => {
+                  const btn = $('#btn-repair-iso'); btn.disabled = true; btn.innerHTML = '<div class="spinner"></div><span>Memperbaiki...</span>';
+                  AdminService.repairIsoDates()
+                    .then(res => { btn.disabled = false; btn.innerHTML = ic('clock') + '<span>Perbaiki Data Sekarang</span>'; Toast.show('success', 'Attendance: ' + res.attendance + ' sel &middot; Requests: ' + res.requests + ' sel diperbaiki.'); cacheBust('att:'); cacheBust('req:'); })
+                    .catch(err => { btn.disabled = false; btn.innerHTML = ic('clock') + '<span>Perbaiki Data Sekarang</span>'; Toast.show('error', err.message); });
+                }
+              });
+            };
+            $('#btn-audit-att').onclick = () => {
+              const btn = $('#btn-audit-att'); btn.disabled = true; btn.innerHTML = '<div class="spinner"></div><span>Memeriksa...</span>';
+              const cutoff = ($('#st-audit-cutoff').value || '').trim();
+              AdminService.updateSettings({ audit_legacy_cutoff: cutoff || '' })
+                .catch(() => {})
+                .then(() => AdminService.auditAttendanceConsistency())
+                .then(res => {
+                  btn.disabled = false; btn.innerHTML = ic('search') + '<span>Audit Sekarang</span>';
+                  const o = (res.orphanPhotoRows || []).length, n = (res.noCheckInRows || []).length, b = (res.bothTimesNoPhoto || []).length, lg = res.legacyRows || 0, ph = res.placeholderRows || 0;
+                  const cutoffInfo = res.cutoff ? `<div class="text-2" style="font-size:12px;margin-bottom:var(--sp-4);">Data migrasi diabaikan (≤ ${res.cutoff}): <b>${lg}</b> baris · Hari libur/off/cuti (OFF, EXOFF, AL, PH, UPL, DC, ON): <b>${ph}</b> baris normal</div>` : '<div class="text-2" style="font-size:12px;margin-bottom:var(--sp-4);color:var(--c-warning);">Tidak ada tanggal cutoff — semua baris dihitung. Atur "Abaikan data lama ≤" lalu audit lagi bila ada data migrasi.</div>';
+                  Modal.open({
+                    title: 'Audit Konsistensi Absensi', size: 'md', bodyHtml: `
+                <div class="grid grid-3" style="gap:var(--sp-4);margin-bottom:var(--sp-5);">
+                  <div style="padding:var(--sp-4);border:1px solid var(--border);border-radius:var(--radius-md);"><div class="text-2" style="font-size:11px;">Selfie tanpa clock-in</div><div style="font-size:24px;font-weight:700;${o ? 'color:var(--c-danger);' : ''}">${o}</div></div>
+                  <div style="padding:var(--sp-4);border:1px solid var(--border);border-radius:var(--radius-md);"><div class="text-2" style="font-size:11px;">Baris tanpa jam masuk</div><div style="font-size:24px;font-weight:700;${n ? 'color:var(--c-warning);' : ''}">${n}</div></div>
+                  <div style="padding:var(--sp-4);border:1px solid var(--border);border-radius:var(--radius-md);"><div class="text-2" style="font-size:11px;">Jam lengkap tanpa foto</div><div style="font-size:24px;font-weight:700;${b ? 'color:var(--c-warning);' : ''}">${b}</div></div>
+                </div>
+                ${cutoffInfo}
+                <div class="text-2" style="font-size:12.5px;line-height:1.6;">${(o + n + b) === 0 ? 'Tidak ada anomali ditemukan. Data absensi konsisten.' : 'Temuan: <b>' + o + '</b> selfie di Drive tanpa clock-in, <b>' + n + '</b> baris tanpa jam masuk, <b>' + b + '</b> baris jam lengkap tanpa foto. Periksa baris bersangkutan di sheet Attendance. Data baru sejak pembaruan ini ditulis sheet-dulu sehingga tidak akan menghasilkan selfie mengambang lagi.'}</div>`,
+                    actions: [{ label: 'Tutup', cls: 'btn-outline' }]
+                  });
+                })
+                .catch(err => { btn.disabled = false; btn.innerHTML = ic('search') + '<span>Audit Sekarang</span>'; Toast.show('error', err.message); });
+            };
+            function renderBackfillResult_(res, isDry) {
+              const d = res.details || [];
+              const head = `<div class="text-2" style="font-size:12px;margin-bottom:var(--sp-3);">${isDry ? 'Preview' : 'Hasil'}: ditemukan ${res.totalFound} · diproses ${res.toProcess} · berhasil ${res.succeeded} · gagal ${res.failed} · skip ${res.skipped}</div>`;
+              const rows = d.slice(0, 80).map(x => `<tr><td class="mono" style="font-size:11px;">${escapeHtml(x.RequestID||'')}</td><td>${escapeHtml(x.Type||'')}</td><td>${escapeHtml(x.Date||'')}</td><td class="mono" style="font-size:11px;">${escapeHtml(x.EmployeeID||'')}</td><td>${x.wouldApply !== undefined ? (x.wouldApply ? '<span class="badge badge-warning">Akan diperbaiki</span>' : '<span class="badge badge-success">Sudah benar</span>') : (x.Status||'')}</td><td class="text-2" style="font-size:11px;">${escapeHtml(x.error||x.reason||'')}</td></tr>`).join('');
+              return head + `<div class="dt-wrap"><table class="dt"><thead><tr><th>RequestID</th><th>Type</th><th>Tanggal</th><th>Employee</th><th>Status</th><th>Ket</th></tr></thead><tbody>${rows || '<tr><td colspan="6"><div class="text-2">Tidak ada data.</div></td></tr>'}</tbody></table></div>` + (d.length > 80 ? `<div class="text-2" style="font-size:11px;margin-top:var(--sp-2);">Menampilkan 80 dari ${d.length} baris.</div>` : '');
+            }
+            function getBackfillPeriod_() {
+              const v = ($('#backfill-month').value || '').trim();
+              if (!v) return {};
+              const m = /^(\d{4})-(\d{2})$/.exec(v);
+              if (!m) return {};
+              const y = Number(m[1]), mo = Number(m[2]);
+              const from = new Date(y, mo - 2, 26);
+              const to = new Date(y, mo - 1, 25);
+              return { fromDate: isoDate(from.getFullYear(), from.getMonth(), from.getDate()), toDate: isoDate(to.getFullYear(), to.getMonth(), to.getDate()) };
+            }
+            $('#btn-backfill-preview').onclick = () => {
+              const btn = $('#btn-backfill-preview'); btn.disabled = true; btn.innerHTML = '<div class="spinner"></div><span>Memeriksa...</span>';
+              $('#backfill-result').innerHTML = '<div class="section-loader"><div class="spinner"></div></div>';
+              const period = getBackfillPeriod_();
+              AdminService.backfillRequests({dryRun:true, limit:80, types:['EarlyLeave'], fromDate: period.fromDate, toDate: period.toDate}).then(res => {
+                btn.disabled = false; btn.innerHTML = ic('search') + '<span>Preview Early Leave</span>';
+                $('#backfill-result').innerHTML = renderBackfillResult_(res, true);
+                const label = period.fromDate ? period.fromDate + '–' + period.toDate : 'semua lewat';
+                $('#backfill-hint').textContent = res.totalFound ? res.totalFound + ' EarlyLeave ' + label + ' siap dicek.' : 'Tidak ada EarlyLeave ' + label + ' yang perlu backfill.';
+                Toast.show('info', 'Preview EarlyLeave ' + label + ': ' + res.succeeded + ' akan diperbaiki, ' + res.skipped + ' sudah benar.');
+              }).catch(err => { btn.disabled = false; btn.innerHTML = ic('search') + '<span>Preview Early Leave</span>'; Toast.show('error', err.message); $('#backfill-result').innerHTML = ''; });
+            };
+            $('#btn-backfill-run').onclick = () => {
+              const period = getBackfillPeriod_();
+              const label = period.fromDate ? period.fromDate + '–' + period.toDate : 'semua lewat';
+              Modal.confirm({ title: 'Jalankan Backfill EarlyLeave?', message: 'Hanya EarlyLeave Approved ' + label + ' (max 80 per run) yang belum kecatet Early Leave akan ditulis ulang. Lanjutkan?', confirmLabel: 'Jalankan', danger: true, onConfirm: () => {
+                const btn = $('#btn-backfill-run'); btn.disabled = true; btn.innerHTML = '<div class="spinner"></div><span>Menjalankan...</span>';
+                $('#backfill-result').innerHTML = '<div class="section-loader"><div class="spinner"></div></div>';
+                AdminService.backfillRequests({dryRun:false, limit:80, types:['EarlyLeave'], fromDate: period.fromDate, toDate: period.toDate}).then(res => {
+                  btn.disabled = false; btn.innerHTML = ic('clock') + '<span>Jalankan Early Leave</span>';
+                  $('#backfill-result').innerHTML = renderBackfillResult_(res, false);
+                  Toast.show(res.failed ? 'warning' : 'success', 'Backfill EarlyLeave ' + label + ': ' + res.succeeded + ' berhasil, ' + res.failed + ' gagal, ' + res.skipped + ' skip.');
+                  if (res.succeeded) cacheBust('att:');
+                }).catch(err => { btn.disabled = false; btn.innerHTML = ic('clock') + '<span>Jalankan Early Leave</span>'; Toast.show('error', err.message); });
+              }});
+            };
+            $('#btn-run-autofill').onclick = () => {
+              const from = $('#st-autofill-from').value, to = $('#st-autofill-to').value;
+              if (!from || !to) { Toast.show('error', 'Isi rentang tanggal mulai dan selesai.'); return; }
+              Modal.confirm({
+                title: 'Isi otomatis sekarang?', message: 'Baris Attendance untuk kode libur/off akan dibuat otomatis pada rentang ' + from + ' s/d ' + to + ' (tidak untuk karyawan yang sudah punya catatan).', confirmLabel: 'Isi Sekarang', onConfirm: () => {
+                  const btn = $('#btn-run-autofill'); btn.disabled = true; btn.innerHTML = '<div class="spinner"></div><span>Mengisi...</span>';
+                  AdminService.runAutoFill(from, to)
+                    .then(res => { btn.disabled = false; btn.innerHTML = ic('clock') + '<span>Isi Sekarang</span>'; Toast.show('success', res.created + ' baris dibuat otomatis.'); })
+                    .catch(err => { btn.disabled = false; btn.innerHTML = ic('clock') + '<span>Isi Sekarang</span>'; Toast.show('error', err.message); });
+                }
+              });
+            };
+          }).catch(err => Toast.show('error', err.message));
+        },
+        leave() {
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Leave Quota</h3><div class="text-2" style="font-size:12px;">Kuota cuti tahun ${new Date().getFullYear()} per karyawan. Terpotong otomatis saat Leave disetujui.</div></div><div id="ad-leave"></div>`;
+          const dt = DataTable($('#ad-leave'), {
+            columns: [
+              { key: 'employeeName', label: 'Karyawan', sortable: true },
+              { key: 'department', label: 'Departemen', sortable: true },
+              { key: 'quota', label: 'Kuota', render: r => `<span class="mono">${r.quota}</span>` },
+              { key: 'used', label: 'Terpakai', render: r => `<span class="mono">${r.used}</span>` },
+              { key: 'adjusted', label: 'Penyesuaian', render: r => `<span class="mono">${r.adjusted}</span>` },
+              { key: 'remaining', label: 'Sisa', render: r => `<span class="mono" style="font-weight:700;">${r.remaining}</span>` },
+              { key: '_actions', label: '', render: r => `<div class="dt-row-actions"><button class="btn btn-ghost btn-icon" data-quota="${r.employeeId}" title="Atur Kuota">${ic('settings')}</button></div>` }
+            ], data: [], loading: true, searchKeys: ['employeeName', 'department'],
+            afterRender() {
+              $$('[data-quota]', $('#ad-leave')).forEach(b => b.onclick = () => {
+                const r = allData.find(x => x.employeeId === b.dataset.quota);
+                Modal.open({
+                  title: 'Atur Kuota Cuti', size: 'sm', bodyHtml: `
+              <div class="field"><label>Karyawan</label><div style="font-weight:600;">${escapeHtml(r.employeeName)}</div></div>
+              <div class="field"><label>Tahun</label><input class="input" type="number" id="lq-year" value="${new Date().getFullYear()}" style="max-width:140px;"></div>
+              <div class="field"><label>Kuota (hari)</label><input class="input" type="number" id="lq-quota" value="${r.quota}" style="max-width:140px;"><div class="field-err" id="lq-quota-err">Kuota harus angka 0 atau lebih.</div></div>
+              <div class="text-2" style="font-size:12px;">Terpakai ${r.used} hari &middot; sisa saat ini ${r.remaining} hari.</div>`,
+                  actions: [{ label: 'Batal', cls: 'btn-outline' }, {
+                    label: 'Simpan', cls: 'btn-primary', close: false, onClick: (btn) => {
+                      const q = Number($('#lq-quota').value);
+                      if (!Number.isInteger(q) || q < 0) { $('#lq-quota').classList.add('err'); $('#lq-quota-err').classList.add('show'); return; }
+                      const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Menyimpan...</span>');
+                      LeaveService.setQuota(r.employeeId, Number($('#lq-year').value), q)
+                        .then(() => { Toast.show('success', 'Kuota cuti diperbarui.'); Modal.close(); loadLeave(); })
+                        .catch(err => { Toast.show('error', err.message); restore(); });
+                    }
+                  }]
+                });
+              });
+            }
+          });
+          let allData = [];
+          function loadLeave() {
+            LeaveService.balances().then(rows => { allData = rows; dt.setData(rows); }).catch(err => Toast.show('error', err.message));
+          }
+          loadLeave();
+        }
+      };
+      $$('.tab', main).forEach(tab => tab.onclick = () => { $$('.tab', main).forEach(t => t.classList.remove('active')); tab.classList.add('active'); panels[tab.dataset.tab](); });
+      panels.users();
+    }
+
+
+    /* =========================================================
+       PAGE: AUDIT LOG
+       ========================================================= */
+    function renderAuditLog(main) {
+      main.innerHTML = `
+    <div class="page-head"><div><h1>Audit Log</h1><div class="sub">Log aktivitas sistem &middot; read-only</div></div></div>
+    <div class="card"><div id="audit-table"></div></div>`;
+      let allData = [];
+      const dt = DataTable($('#audit-table'), {
+        columns: [
+          { key: 'timestamp', label: 'Waktu', sortable: true, render: r => `<span class="mono">${fmtDateTime(r.timestamp)}</span>` },
+          { key: 'actor', label: 'Actor', sortable: true },
+          { key: 'role', label: 'Role', render: r => `<span class="badge badge-neutral">${ROLE_LABEL[r.role]}</span>` },
+          { key: 'action', label: 'Action', render: r => `<span class="mono" style="font-size:11.5px;">${r.action}</span>` },
+          { key: 'target', label: 'Target' },
+          { key: '_actions', label: '', render: r => `<button class="btn btn-ghost btn-icon" data-detail="${r.id}">${ic('search')}</button>` }
+        ], data: [], loading: true, searchKeys: ['actor', 'action', 'target'],
+        afterRender() {
+          $$('[data-detail]', $('#audit-table')).forEach(b => b.onclick = () => {
+            const l = allData.find(x => x.id === b.dataset.detail);
+            Modal.open({
+              title: 'Detail Log', bodyHtml: `<div class="field"><label>Waktu</label><div class="mono">${fmtDateTime(l.timestamp)}</div></div>
+        <div class="field"><label>Actor</label><div>${escapeHtml(l.actor)} (${ROLE_LABEL[l.role]})</div></div>
+        <div class="field"><label>Action</label><div class="mono">${l.action}</div></div>
+        <div class="field"><label>Target</label><div>${l.target}</div></div>`, actions: [{ label: 'Tutup', cls: 'btn-outline' }]
+            });
+          });
+        }
+      });
+      AuditService.list().then(d => { allData = d; dt.setData(d); }).catch(err => Toast.show('error', err.message));
+    }
+  </script>

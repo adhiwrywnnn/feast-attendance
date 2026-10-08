@@ -1,0 +1,1187 @@
+<script>
+    'use strict';
+    /* =========================================================
+       PAGE: REQUESTS (Leave / PH / Overtime / Correction / ChangeShift / ShiftSwap / SickLeave)
+       ========================================================= */
+    const REQ_TYPE_LABEL = { Leave: 'Leave', PH: 'PH', Overtime: 'Overtime', Correction: 'Correction', ChangeShift: 'Ubah Shift', SickLeave: 'Sick Leave', ShiftSwap: 'Tukar Shift', EarlyLeave: 'Pulang Awal' };
+    const reqTypeLabel = t => REQ_TYPE_LABEL[t] || t;
+    const reqShiftCell = r => r.type === 'ShiftSwap'
+      ? `<span class="badge badge-neutral">${escapeHtml(r.shift)}</span><span style="color:var(--text-3);margin:0 4px;">↔</span><span class="badge badge-neutral">${escapeHtml(r.shift2)}</span>${r.colleagueName ? '<span class="text-2" style="margin-left:6px;">' + escapeHtml(r.colleagueName) + '</span>' : ''}`
+      : `<span class="badge badge-neutral">${escapeHtml(r.shift)}</span>${r.shift2 ? '<span style="color:var(--text-3);margin:0 4px;">→</span><span class="badge badge-neutral">' + escapeHtml(r.shift2) + '</span>' : ''}`;
+    function renderRequests(main) {
+      const isEmployee = AppState.user.role === 'Employee';
+      let allData = [];
+      main.innerHTML = `
+    <div class="page-head">
+      <div><h1>Requests</h1><div class="sub">${isEmployee ? 'Riwayat pengajuan saya' : 'Leave, PH, Overtime, Ubah Shift, Tukar Shift, Sick Leave'}</div></div>
+      <div class="page-head-actions">
+        <button class="btn btn-primary" id="btn-new-request">${ic('plus')}<span>Ajukan Baru</span></button>
+      </div>
+    </div>
+    ${isEmployee ? `<div class="card" style="margin-bottom:var(--sp-4);padding:var(--sp-4) var(--sp-5);display:flex;align-items:center;gap:var(--sp-4);justify-content:space-between;"><div><div class="text-2">Sisa cuti tahun ${new Date().getFullYear()}</div><div style="font-weight:700;font-size:22px;" id="leave-balance-val">…</div></div><div class="text-2" style="font-size:12px;">Terpotong otomatis saat pengajuan Leave disetujui.</div></div>` : ''}
+    <div class="tabs">
+      <div class="tab active" data-type="">Semua</div>
+      <div class="tab" data-type="Leave">Leave</div>
+      <div class="tab" data-type="PH">PH</div>
+      <div class="tab" data-type="Overtime">Overtime</div>
+      <div class="tab" data-type="Correction">Correction</div>
+      <div class="tab" data-type="ChangeShift">Ubah Shift</div>
+      <div class="tab" data-type="ShiftSwap">Tukar Shift</div>
+      <div class="tab" data-type="SickLeave">Sick Leave</div>
+      <div class="tab" data-type="EarlyLeave">Pulang Awal</div>
+    </div>
+    <div class="card"><div id="req-table"></div></div>`;
+      const tableEl = $('#req-table');
+      const dt = DataTable(tableEl, {
+        columns: (isEmployee ? [
+          { key: 'id', label: 'ID' },
+          { key: 'type', label: 'Jenis', sortable: true, render: r => `<span class="badge badge-info">${reqTypeLabel(r.type)}</span>` },
+          { key: 'reason', label: 'Keterangan', render: r => `${r.hasAttachment ? '<svg style="width:14px;height:14px;vertical-align:middle;margin-right:4px;color:var(--c-primary);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>' : ''}${escapeHtml(r.reason)}` },
+          { key: 'dateRange', label: 'Tanggal' },
+          { key: 'timeRange', label: 'Waktu', render: r => (r.type === 'ChangeShift' || r.type === 'ShiftSwap') ? reqShiftCell(r) : r.type === 'EarlyLeave' ? (r.timeRange ? '<span class="text-2">Pulang:</span> ' + r.timeRange : '<span class="text-2">—</span>') : (r.timeRange || '<span class="text-2">—</span>') },
+          {
+            key: 'status', label: 'Status', render: r => {
+              const cls = r.status === 'Approved' ? 'badge-success' : r.status === 'Pending' ? 'badge-warning' : 'badge-danger';
+              return `<span class="badge ${cls}">${r.status}</span>`;
+            }
+          },
+          { key: '_actions', label: '', render: r => `<div class="dt-row-actions"><button class="btn btn-ghost btn-icon" data-detail="${r.id}">${ic('search')}</button></div>` }
+        ] : [
+          { key: 'id', label: 'ID' },
+          { key: 'type', label: 'Jenis', sortable: true, render: r => `<span class="badge badge-info">${reqTypeLabel(r.type)}</span>` },
+          { key: 'employee', label: 'Karyawan', sortable: true },
+          { key: 'reason', label: 'Keterangan', render: r => `${r.hasAttachment ? '<svg style="width:14px;height:14px;vertical-align:middle;margin-right:4px;color:var(--c-primary);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>' : ''}${escapeHtml(r.reason)}` },
+          { key: 'dateRange', label: 'Tanggal' },
+          { key: 'timeRange', label: 'Waktu', render: r => (r.type === 'ChangeShift' || r.type === 'ShiftSwap') ? reqShiftCell(r) : r.type === 'EarlyLeave' ? (r.timeRange ? '<span class="text-2">Pulang:</span> ' + r.timeRange : '<span class="text-2">—</span>') : (r.timeRange || '<span class="text-2">—</span>') },
+          {
+            key: 'status', label: 'Status', render: r => {
+              const cls = r.status === 'Approved' ? 'badge-success' : r.status === 'Pending' ? 'badge-warning' : 'badge-danger';
+              return `<span class="badge ${cls}">${r.status}</span>`;
+            }
+          },
+          { key: '_actions', label: '', render: r => `<div class="dt-row-actions"><button class="btn btn-ghost btn-icon" data-detail="${r.id}">${ic('search')}</button></div>` }
+        ]),
+        data: [], loading: true, searchKeys: isEmployee ? ['reason', 'type'] : ['employee', 'reason', 'type'], searchPlaceholder: 'Cari pengajuan...',
+        afterRender() {
+          $$('[data-detail]', tableEl).forEach(b => b.onclick = () => {
+            const r = allData.find(x => x.id === b.dataset.detail);
+            Modal.open({
+              title: reqTypeLabel(r.type) + ' Request &middot; ' + r.id, bodyHtml: `
+        <div class="field"><label>Karyawan</label><div style="font-weight:600;">${escapeHtml(r.employee)} (${escapeHtml(r.department ?? '')})</div></div>
+        <div class="field"><label>Tanggal</label><div style="font-weight:600;">${r.dateRange}</div></div>
+        ${r.timeRange ? `<div class="field"><label>${r.type === 'Overtime' ? 'Jam Lembur' : r.type === 'EarlyLeave' ? 'Jam Pulang' : 'Jam Koreksi'}</label><div style="font-weight:600;">${r.timeRange}</div></div>` : ''}
+        ${r.type === 'ChangeShift' ? `<div class="field"><label>Perubahan Shift</label><div style="font-weight:600;">${escapeHtml(r.shift)}${r.shift2 ? ' <span style="color:var(--text-3);">→</span> ' + escapeHtml(r.shift2) : ''}</div></div>` : ''}
+        ${r.type === 'ShiftSwap' ? `<div class="field"><label>Tukar Shift dengan Rekan</label><div style="font-weight:600;">${escapeHtml(r.colleagueName || r.colleague)}</div><div class="text-2" style="font-size:12px;margin-top:4px;">Anda: ${escapeHtml(r.shift)} → ${escapeHtml(r.shift2)} · ${escapeHtml(r.colleagueName || r.colleague)}: ${escapeHtml(r.shift2)} → ${escapeHtml(r.shift)}</div></div>` : ''}
+        ${r.type === 'SickLeave' ? `<div class="field"><label>Surat Dokter</label><div style="font-weight:600;">${r.hasAttachment ? '<span class="badge badge-success">Terlampir</span>' : '<span class="badge badge-danger">Tidak ada</span>'}</div>${r.hasAttachment ? '<button class="btn btn-outline btn-sm" id="btn-view-doc" style="margin-top:6px;">' + ic('search') + '<span>Lihat Surat Dokter</span></button>' : ''}</div>` : ''}
+        <div class="field"><label>Keterangan</label><div style="font-weight:600;">${escapeHtml(r.reason)}</div></div>
+        <div class="field"><label>Status</label><span class="badge ${r.status === 'Approved' ? 'badge-success' : r.status === 'Pending' ? 'badge-warning' : 'badge-danger'}">${r.status}</span></div>
+        ${r.approvedBy ? `<div class="field"><label>${r.status === 'Approved' ? 'Disetujui oleh' : 'Ditolak oleh'}</label><div style="font-weight:600;">${escapeHtml(r.approvedBy)} &middot; ${escapeHtml(r.approvedAt)}</div></div>` : ''}`,
+              actions: [{ label: 'Tutup', cls: 'btn-outline' }]
+            });
+            const btnView = $('#btn-view-doc');
+            if (btnView) btnView.onclick = () => {
+              btnView.disabled = true; btnView.innerHTML = '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Memuat...</span>';
+              RequestService.getAttachment(r.id)
+                .then(res => {
+                  const isPdf = String(res.dataUri).startsWith('data:application/pdf');
+                  Modal.open({
+                    title: 'Surat Dokter &middot; ' + r.id, size: 'lg', bodyHtml: `
+                <div style="text-align:center;">${isPdf ? `<embed src="${res.dataUri}" style="width:100%;height:70vh;border:none;border-radius:var(--radius-md);">` : `<img src="${res.dataUri}" style="max-width:100%;max-height:70vh;border-radius:var(--radius-md);box-shadow:var(--shadow-md);">`}</div>`,
+                    actions: [{ label: 'Tutup', cls: 'btn-outline' }]
+                  });
+                })
+                .catch(err => { btnView.disabled = false; btnView.innerHTML = ic('search') + '<span>Lihat Surat Dokter</span>'; Toast.show('error', err.message); });
+            };
+          });
+        }
+      });
+      function loadRequests() {
+        RequestService.list().then(rows => { allData = rows; applyTabFilter(); }).catch(err => Toast.show('error', err.message));
+      }
+      if (isEmployee) {
+        LeaveService.balances().then(rows => {
+          const b = rows[0];
+          const el = $('#leave-balance-val');
+          if (el && b) {
+            el.textContent = b.remaining + ' hari';
+            el.style.color = b.remaining > 0 ? '' : 'var(--danger, #dc3545)';
+          }
+        }).catch(() => { const el = $('#leave-balance-val'); if (el) el.textContent = '—'; });
+      }
+      function applyTabFilter() {
+        const active = $('.tab.active', main);
+        const type = active ? active.dataset.type : '';
+        dt.setData(type ? allData.filter(r => r.type === type) : allData);
+      }
+      $$('.tab', main).forEach(tab => tab.onclick = () => {
+        $$('.tab', main).forEach(t => t.classList.remove('active')); tab.classList.add('active');
+        applyTabFilter();
+      });
+      loadRequests();
+
+      function openNewRequestForm(prefType) {
+        const types = [
+          { key: 'Leave', label: 'Leave' },
+          { key: 'PH', label: 'PH' },
+          { key: 'SickLeave', label: 'Sick Leave' },
+          { key: 'Overtime', label: 'Overtime' },
+          { key: 'Correction', label: 'Correction' },
+          { key: 'ChangeShift', label: 'Ubah Shift' },
+          { key: 'ShiftSwap', label: 'Tukar Shift' },
+          { key: 'EarlyLeave', label: 'Pulang Awal' }
+        ];
+        let activeType = types.some(t => t.key === prefType) ? prefType : 'Leave';
+        let values = {};
+        let leaveRemaining = null;
+        let shiftOptions = '';
+        let empOptions = '';
+        LeaveService.balances().then(rows => {
+          leaveRemaining = rows[0] ? rows[0].remaining : null;
+          if ($('#nr-fields')) renderFields();
+        }).catch(() => { leaveRemaining = null; });
+        AdminService.shifts().then(rows => {
+          const opts = rows.filter(x => x.active);
+          const nameOf = c => { const m = opts.find(x => x.code.toUpperCase() === c); return m ? m.name : 'Libur'; };
+          const codes = [...new Set([...opts.map(x => x.code.toUpperCase()), ...OFF_SHIFT_CODES])];
+          shiftOptions = codes.map(c => `<option value="${c}">${c} · ${escapeHtml(nameOf(c))}</option>`).join('');
+          if ($('#nr-shift')) renderFields();
+        }).catch(() => { });
+        EmployeeService.list().then(rows => {
+          empOptions = rows.filter(e => e.active && e.id !== AppState.user.employeeId)
+            .map(e => `<option value="${e.id}">${escapeHtml(e.fullName)}${e.department ? ' · ' + escapeHtml(e.department) : ''}</option>`).join('');
+          if ($('#nr-swap-colleague')) renderFields();
+        }).catch(() => { });
+        Modal.open({
+          title: 'Ajukan Request Baru', size: 'md', bodyHtml: `
+      <div class="tabs" id="nr-type-tabs">
+        ${types.map(t => `<div class="tab ${t.key === activeType ? 'active' : ''}" data-nrtype="${t.key}">${t.label}</div>`).join('')}
+      </div>
+      <div id="nr-fields" style="margin-top:var(--sp-5);"></div>`,
+          actions: [
+            { label: 'Batal', cls: 'btn-outline' },
+            { label: 'Kirim Pengajuan', cls: 'btn-primary', close: false, onClick: submitForm }
+          ]
+        });
+          const fieldsEl = $('#nr-fields');
+          function renderFields() {
+          const isLeave = activeType === 'Leave' || activeType === 'PH';
+          const isOT = activeType === 'Overtime';
+          const isChangeShift = activeType === 'ChangeShift';
+          const isShiftSwap = activeType === 'ShiftSwap';
+          const isSickLeave = activeType === 'SickLeave';
+          const isEarlyLeave = activeType === 'EarlyLeave';
+          fieldsEl.innerHTML = `
+        ${isLeave ? `
+        <div class="grid grid-2" style="gap:var(--sp-4);">
+          <div class="field"><label>Tanggal Mulai <span class="req">*</span></label><input type="date" class="input" id="nr-start" value="${values.start || ''}"><div class="field-err" id="nr-start-err">Wajib diisi.</div></div>
+          <div class="field"><label>Tanggal Selesai</label><input type="date" class="input" id="nr-end" value="${values.end || ''}"><div class="field-err" id="nr-end-err"></div></div>
+        </div>
+        <div class="text-2" style="font-size:12px;">${activeType === 'Leave' ? (leaveRemaining === null ? 'Memuat saldo cuti…' : `Sisa saldo cuti: <b>${leaveRemaining} hari</b>.`) : 'PH (Public Holiday) tidak memotong saldo cuti tahunan.'}</div>` : isSickLeave ? `
+        <div class="grid grid-2" style="gap:var(--sp-4);">
+          <div class="field"><label>Tanggal Mulai <span class="req">*</span></label><input type="date" class="input" id="nr-start" value="${values.start || ''}"><div class="field-err" id="nr-start-err">Wajib diisi.</div></div>
+          <div class="field"><label>Tanggal Selesai</label><input type="date" class="input" id="nr-end" value="${values.end || ''}"><div class="field-err" id="nr-end-err"></div></div>
+        </div>
+        <div class="field"><label>Surat Dokter <span class="req">*</span></label><input type="file" class="input" id="nr-file" accept="image/*,.pdf" style="padding:8px;"><div class="field-err" id="nr-file-err">Surat dokter wajib diupload (gambar atau PDF, maks 2MB).</div>
+        ${values.fileName ? `<div class="text-2" style="font-size:12px;margin-top:4px;">File saat ini: <b>${escapeHtml(values.fileName)}</b></div>` : ''}
+        </div>` : isChangeShift ? `
+        <div class="field"><label>Tanggal <span class="req">*</span></label><input type="date" class="input" id="nr-date" value="${values.date || ''}"><div class="field-err" id="nr-date-err">Wajib diisi.</div></div>
+        <div class="grid grid-2" style="gap:var(--sp-4);">
+          <div class="field"><label>Shift Awal <span class="req">*</span></label><select class="select" id="nr-shift-from"><option value="">— pilih shift —</option>${shiftOptions}</select><div class="field-err" id="nr-shift-from-err">Pilih shift awal.</div></div>
+          <div class="field"><label>Shift Tujuan <span class="req">*</span></label><select class="select" id="nr-shift-to"><option value="">— pilih shift —</option>${shiftOptions}</select><div class="field-err" id="nr-shift-to-err">Pilih shift tujuan.</div></div>
+        </div>` : isShiftSwap ? `
+        <div class="field"><label>Tanggal tukar <span class="req">*</span></label><input type="date" class="input" id="nr-date" value="${values.date || ''}"><div class="field-err" id="nr-date-err">Wajib diisi.</div></div>
+        <div class="field"><label>Rekan (tukar shift) <span class="req">*</span></label><select class="select" id="nr-swap-colleague"><option value="">— pilih rekan —</option>${empOptions}</select><div class="field-err" id="nr-swap-colleague-err">Pilih rekan.</div></div>
+        <div id="swap-preview" style="border:1px dashed var(--border);border-radius:var(--radius-md);padding:var(--sp-3) var(--sp-4);margin-top:var(--sp-2);font-size:13px;color:var(--text-2);">Pilih tanggal dan rekan untuk melihat preview pertukaran.</div>` : isEarlyLeave ? `
+        <div class="field"><label>Tanggal <span class="req">*</span></label><input type="date" class="input" id="nr-date" value="${values.date || ''}"><div class="field-err" id="nr-date-err">Wajib diisi.</div></div>
+        <div class="grid grid-2" style="gap:var(--sp-4);">
+          <div class="field"><label>Jam pulang seharusnya <span class="req">*</span></label><input type="time" class="input" id="nr-time-start" value="${values.timeStart || ''}"><div class="field-err" id="nr-time-start-err">Format jam tidak valid (HH:MM).</div></div>
+          <div class="field"><label>Jam pulang yang diminta <span class="req">*</span></label><input type="time" class="input" id="nr-time-end" value="${values.timeEnd || ''}"><div class="field-err" id="nr-time-end-err">Format jam tidak valid (HH:MM).</div></div>
+        </div>` : `
+        <div class="field"><label>${isOT ? 'Tanggal Lembur' : 'Tanggal Kehadiran'} <span class="req">*</span></label><input type="date" class="input" id="nr-date" value="${values.date || ''}"><div class="field-err" id="nr-date-err">Wajib diisi.</div></div>
+        <div class="grid grid-2" style="gap:var(--sp-4);">
+          <div class="field"><label>${isOT ? 'Jam Mulai' : 'Clock-in yang benar'} <span class="req">*</span></label><input type="time" class="input" id="nr-time-start" value="${values.timeStart || ''}"><div class="field-err" id="nr-time-start-err">Format jam tidak valid (HH:MM).</div></div>
+          <div class="field"><label>${isOT ? 'Jam Selesai' : 'Clock-out yang benar'} <span class="req">*</span></label><input type="time" class="input" id="nr-time-end" value="${values.timeEnd || ''}"><div class="field-err" id="nr-time-end-err">Format jam tidak valid (HH:MM).</div></div>
+        </div>`}
+        <div class="field"><label>Alasan <span class="req">*</span></label><textarea class="input" id="nr-reason" rows="3">${values.reason || ''}</textarea><div class="field-err" id="nr-reason-err">Alasan wajib diisi.</div></div>
+        <div class="text-2" style="font-size:12px;">${activeType === 'Leave' ? 'Rentang tanggal cuti.' : activeType === 'PH' ? 'Tanggal hari libur / cuti bersama (tidak memotong saldo cuti).' : isSickLeave ? 'Sakit harus dilampirkan surat dokter. Roster akan diatur DC otomatis saat disetujui.' : activeType === 'ChangeShift' ? 'Ubah shift pada satu tanggal ke shift lain.' : isShiftSwap ? 'Tukar shift dengan rekan di tanggal yang sama. Shift diambil dari roster dan saling dipertukarkan.' : isEarlyLeave ? 'Ajukan pulang lebih awal. Jam pulang yang diminta harus sebelum jam pulang seharusnya.' : isOT ? 'Durasi lembur dari jam mulai hingga selesai.' : 'Koreksi jam clock-in / clock-out pada tanggal tersebut.'}</div>`;
+          $$('#nr-type-tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.nrtype === activeType));
+          const sFrom = $('#nr-shift-from'), sTo = $('#nr-shift-to');
+          if (sFrom) sFrom.value = values.shift || '';
+          if (sTo) sTo.value = values.shift2 || '';
+          const sw = $('#nr-swap-colleague');
+          if (sw) { sw.value = values.colleague || ''; }
+          const swapDateEl = $('#nr-date'), swapPreviewEl = $('#swap-preview');
+          if (isShiftSwap && swapDateEl && sw && swapPreviewEl) {
+            swapDateEl.addEventListener('change', updateSwapPreview);
+            sw.addEventListener('change', updateSwapPreview);
+            if (values.date && values.colleague) updateSwapPreview();
+          }
+        }
+        function updateSwapPreview() {
+          const p = $('#swap-preview');
+          if (!p) return;
+          const date = $('#nr-date') ? $('#nr-date').value : '';
+          const colleague = $('#nr-swap-colleague') ? $('#nr-swap-colleague').value : '';
+          if (!date || !colleague) { p.innerHTML = 'Pilih tanggal dan rekan untuk melihat preview pertukaran.'; return; }
+          p.innerHTML = '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div>';
+          RequestService.previewSwap(date, colleague)
+            .then(res => {
+              if (!res || !res.requesterShift || !res.colleagueShift) {
+                p.innerHTML = '<span style="color:var(--c-danger);">Shift belum terisi di tanggal tersebut untuk salah satu karyawan.</span>';
+                return;
+              }
+              p.innerHTML = `<div>Anda: <b>${escapeHtml(res.requesterShift)}</b> <span style="color:var(--text-3);">→</span> <b>${escapeHtml(res.colleagueShift)}</b></div><div style="margin-top:4px;">${escapeHtml(res.colleagueName)}: <b>${escapeHtml(res.colleagueShift)}</b> <span style="color:var(--text-3);">→</span> <b>${escapeHtml(res.requesterShift)}</b></div>`;
+            })
+            .catch(() => { p.innerHTML = '<span style="color:var(--c-danger);">Gagal memuat preview.</span>'; });
+        }
+        function collect() {
+          if (activeType === 'Leave' || activeType === 'PH' || activeType === 'SickLeave') { values.start = $('#nr-start').value; values.end = $('#nr-end').value; }
+          else if (activeType === 'ChangeShift') { values.date = $('#nr-date').value; values.shift = $('#nr-shift-from').value; values.shift2 = $('#nr-shift-to').value; }
+          else if (activeType === 'ShiftSwap') { values.date = $('#nr-date').value; values.colleague = $('#nr-swap-colleague').value; }
+          else { values.date = $('#nr-date').value; values.timeStart = $('#nr-time-start').value; values.timeEnd = $('#nr-time-end').value; }
+          values.reason = $('#nr-reason').value;
+        }
+        function valid(id, rules) {
+          const inp = $('#' + id), errEl = $('#' + id + '-err');
+          return validateField(inp, errEl, Array.isArray(rules) ? rules : [rules]);
+        }
+        function showFieldErr(id, msg) {
+          const errEl = $('#' + id + '-err'); if (errEl) { errEl.textContent = msg; errEl.classList.add('show'); }
+          const inp = $('#' + id); if (inp) inp.classList.add('err');
+        }
+        let submitting = false;
+        function submitForm() {
+          if (submitting) return;
+          collect();
+          let ok = true;
+          if (activeType === 'Leave' || activeType === 'PH') {
+            ok = valid('nr-start', [RULE_REQUIRED]) && ok;
+            ok = valid('nr-reason', [RULE_REQUIRED]) && ok;
+            if (values.end && values.start && values.end < values.start) { showFieldErr('nr-end', 'Tanggal selesai sebelum tanggal mulai.'); ok = false; }
+            if (ok && values.start && activeType === 'Leave') {
+              const end = values.end && values.end >= values.start ? values.end : values.start;
+              const days = Math.round((new Date(end + 'T00:00:00') - new Date(values.start + 'T00:00:00')) / 86400000) + 1;
+              if (leaveRemaining !== null && days > leaveRemaining) { showFieldErr('nr-end', 'Saldo tidak cukup (sisa ' + leaveRemaining + ' hari, diajukan ' + days + ' hari).'); ok = false; }
+            }
+          } else if (activeType === 'SickLeave') {
+            ok = valid('nr-start', [RULE_REQUIRED]) && ok;
+            ok = valid('nr-reason', [RULE_REQUIRED]) && ok;
+            if (values.end && values.start && values.end < values.start) { showFieldErr('nr-end', 'Tanggal selesai sebelum tanggal mulai.'); ok = false; }
+            if (!values.attachment) { showFieldErr('nr-file', 'Surat dokter wajib diupload.'); ok = false; }
+          } else if (activeType === 'ChangeShift') {
+            ok = valid('nr-date', [RULE_REQUIRED]) && ok;
+            ok = valid('nr-shift-from', [RULE_REQUIRED]) && ok;
+            ok = valid('nr-shift-to', [RULE_REQUIRED]) && ok;
+            if (values.shift && values.shift2 && values.shift === values.shift2) { showFieldErr('nr-shift-to', 'Shift tujuan harus berbeda dari Shift awal.'); ok = false; }
+            ok = valid('nr-reason', [RULE_REQUIRED]) && ok;
+          } else if (activeType === 'ShiftSwap') {
+            ok = valid('nr-date', [RULE_REQUIRED]) && ok;
+            ok = valid('nr-swap-colleague', [RULE_REQUIRED]) && ok;
+            ok = valid('nr-reason', [RULE_REQUIRED]) && ok;
+          } else if (activeType === 'EarlyLeave') {
+            ok = valid('nr-date', [RULE_REQUIRED]) && ok;
+            ok = valid('nr-time-start', [RULE_REQUIRED, RULE_TIME]) && ok;
+            ok = valid('nr-time-end', [RULE_REQUIRED, RULE_TIME]) && ok;
+            if (values.timeEnd && values.timeStart && values.timeEnd >= values.timeStart) { showFieldErr('nr-time-end', 'Jam pulang yang diminta harus sebelum jam pulang seharusnya.'); ok = false; }
+            ok = valid('nr-reason', [RULE_REQUIRED]) && ok;
+          } else {
+            ok = valid('nr-date', [RULE_REQUIRED]) && ok;
+            ok = valid('nr-time-start', [RULE_REQUIRED, RULE_TIME]) && ok;
+            ok = valid('nr-time-end', [RULE_REQUIRED, RULE_TIME]) && ok;
+            if (values.timeEnd && values.timeStart) {
+              if (activeType === 'Overtime') {
+                if (values.timeEnd === values.timeStart) { showFieldErr('nr-time-end', 'Durasi overtime tidak boleh 0 menit.'); ok = false; }
+              } else if (values.timeEnd <= values.timeStart) {
+                showFieldErr('nr-time-end', 'Jam selesai harus lebih besar dari jam mulai.');
+                ok = false;
+              }
+            }
+            ok = valid('nr-reason', [RULE_REQUIRED]) && ok;
+          }
+          if (!ok) return;
+          const type = activeType;
+          const payload = (type === 'Leave' || type === 'PH')
+            ? { type, dateStart: values.start, dateEnd: values.end || values.start, reason: values.reason.trim() }
+            : type === 'SickLeave'
+              ? { type, dateStart: values.start, dateEnd: values.end || values.start, attachment: values.attachment, reason: values.reason.trim() }
+              : type === 'ChangeShift'
+                ? { type, dateStart: values.date, dateEnd: values.date, shiftCode: values.shift, shiftCode2: values.shift2, reason: values.reason.trim() }
+                : type === 'ShiftSwap'
+                  ? { type, dateStart: values.date, dateEnd: values.date, colleague: values.colleague, reason: values.reason.trim() }
+                  : type === 'EarlyLeave'
+                    ? { type, dateStart: values.date, dateEnd: values.date, timeStart: values.timeStart, timeEnd: values.timeEnd, reason: values.reason.trim() }
+                    : { type, dateStart: values.date, dateEnd: values.date, timeStart: values.timeStart, timeEnd: values.timeEnd, reason: values.reason.trim() };
+          submitting = true;
+          const submitBtn = $('#modal-foot .btn-primary');
+          const restore = setBtnLoading(submitBtn, true, '<div class="spinner"></div><span>Mengirim...</span>');
+          RequestService.create(payload)
+            .then(() => { Toast.show('success', type + ' request berhasil diajukan.'); loadRequests(); Modal.close(); })
+            .catch(err => Toast.show('error', err.message))
+            .finally(() => {
+              submitting = false;
+              if ($('#modal-backdrop').classList.contains('show')) restore();
+            });
+        }
+        $$('#nr-type-tabs .tab').forEach(t => t.onclick = () => { collect(); activeType = t.dataset.nrtype; renderFields(); attachFileHandler(); });
+        renderFields();
+        attachFileHandler();
+        function attachFileHandler() {
+          const fileInp = $('#nr-file');
+          if (!fileInp) return;
+          fileInp.addEventListener('change', () => {
+            const file = fileInp.files[0];
+            if (!file) { values.attachment = ''; values.fileName = ''; return; }
+            if (file.size > 2000000) { Toast.show('error', 'Ukuran file maks 2MB.'); fileInp.value = ''; return; }
+            values.fileName = file.name;
+            const reader = new FileReader();
+            reader.onload = () => { values.attachment = reader.result; };
+            reader.readAsDataURL(file);
+          });
+        }
+      }
+      $('#btn-new-request').onclick = () => openNewRequestForm();
+    }
+
+
+    /* =========================================================
+       PAGE: APPROVAL CENTER
+       ========================================================= */
+    function renderApprovals(main) {
+      main.innerHTML = `
+    <div class="page-head"><div><h1>Approval Center</h1><div class="sub">Tinjau dan setujui pengajuan Leave, PH, Overtime, Ubah Shift, Tukar Shift, Sick Leave</div></div></div>
+    <div class="card"><div id="appr-table"></div></div>`;
+      const tableEl = $('#appr-table');
+      const dt = DataTable(tableEl, {
+        columns: [
+          { key: 'type', label: 'Jenis', sortable: true, render: r => `<span class="badge badge-info">${reqTypeLabel(r.type)}</span>` },
+          { key: 'employee', label: 'Karyawan', sortable: true },
+          { key: 'department', label: 'Departemen' },
+          { key: 'reason', label: 'Keterangan', render: r => `${r.hasAttachment ? '<svg style="width:14px;height:14px;vertical-align:middle;margin-right:4px;color:var(--c-primary);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>' : ''}${escapeHtml(r.reason)}` },
+          { key: 'dateRange', label: 'Tanggal' },
+          { key: 'timeRange', label: 'Waktu', render: r => (r.type === 'ChangeShift' || r.type === 'ShiftSwap') ? reqShiftCell(r) : r.type === 'EarlyLeave' ? (r.timeRange ? '<span class="text-2">Pulang:</span> ' + r.timeRange : '<span class="text-2">—</span>') : (r.timeRange || '<span class="text-2">—</span>') },
+          {
+            key: '_actions', label: '', render: r => `<div class="dt-row-actions">
+          <button class="btn btn-outline btn-sm" data-reject="${r.id}">Reject</button>
+          <button class="btn btn-primary btn-sm" data-approve="${r.id}">Approve</button>
+        </div>`}
+        ],
+        data: [], loading: true, searchKeys: ['employee', 'reason'], emptyText: 'Tidak ada pengajuan menunggu persetujuan.',
+        afterRender() {
+          $$('[data-approve]', tableEl).forEach(b => b.onclick = () => {
+            const restore = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Menyetujui...</span>');
+            RequestService.approve(b.dataset.approve).then(() => { Toast.show('success', 'Pengajuan disetujui.'); loadPending(); })
+              .catch(err => Toast.show('error', err.message)).finally(() => restore());
+          });
+          $$('[data-reject]', tableEl).forEach(b => b.onclick = () => {
+            Modal.confirm({
+              title: 'Tolak pengajuan?', message: 'Pengajuan ini akan ditolak.', confirmLabel: 'Tolak', danger: true, onConfirm: (btn) => {
+                const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Menolak...</span>');
+                RequestService.reject(b.dataset.reject).then(() => { Toast.show('info', 'Pengajuan ditolak.'); loadPending(); Modal.close(); })
+                  .catch(err => { Toast.show('error', err.message); restore(); });
+              }
+            });
+          });
+        }
+      });
+      function loadPending() {
+        RequestService.pendingApprovals().then(rows => { dt.setData(rows); PENDING_COUNT = rows.length; renderSidebar(); })
+          .catch(err => Toast.show('error', err.message));
+      }
+      loadPending();
+    }
+
+
+    /* =========================================================
+       PAGE: PAYROLL & PAYSLIP
+       ========================================================= */
+    function renderPayroll(main) {
+      const isPayrollAdmin = ['Administrator', 'Payroll'].includes(AppState.user.role);
+      main.innerHTML = `
+    <div class="page-head"><div><h1>Payroll</h1><div class="sub">Import payroll, publikasi payslip digital</div></div>
+      <div class="page-head-actions">${isPayrollAdmin ? `<button class="btn btn-primary" id="btn-import-payroll">${ic('import')}<span>Import Excel</span></button><button class="btn btn-outline" id="btn-export-payslip-data">${ic('export')}<span>Export Data Slip Gaji</span></button>` : ''}</div>
+    </div>
+    <div class="tabs">
+      ${isPayrollAdmin ? `<div class="tab active" data-tab="history">Payroll History</div>` : ''}
+      <div class="tab ${!isPayrollAdmin ? 'active' : ''}" data-tab="payslip">My Payslip</div>
+    </div>
+    <div class="card" id="payroll-tab-body"></div>`;
+      function showHistory() {
+        const body = $('#payroll-tab-body');
+        body.innerHTML = `<div id="pr-table"></div>`;
+        const dt = DataTable($('#pr-table'), {
+          columns: [
+            { key: 'period', label: 'Periode', sortable: true },
+            { key: 'employees', label: 'Jumlah Karyawan' },
+            { key: 'totalAmount', label: 'Total', sortable: true, render: r => fmtCurrency(r.totalAmount) },
+            { key: 'importedBy', label: 'Diimpor Oleh' },
+            { key: 'status', label: 'Status', render: r => r.status === 'Published' ? `<span class="badge badge-success">Published</span>` : `<span class="badge badge-warning">Draft</span>` },
+            { key: '_actions', label: '', render: r => `<div class="dt-row-actions">${r.status === 'Draft' ? `<button class="btn btn-primary btn-sm" data-publish="${r.id}">Publish</button>` : ''}</div>` }
+          ], data: [], loading: true,
+          afterRender() {
+            $$('[data-publish]', $('#pr-table')).forEach(b => b.onclick = () => Modal.confirm({
+              title: 'Publikasikan payroll?', message: 'Payslip akan tersedia untuk semua karyawan terkait.', confirmLabel: 'Publikasikan', onConfirm: (btn) => {
+                const restore = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Publish...</span>');
+                setBtnLoading(btn, true, '<div class="spinner"></div><span>Publish...</span>');
+                PayrollService.publish(b.dataset.publish).then(() => { Toast.show('success', 'Payroll dipublikasikan.'); PayrollService.history().then(d => dt.setData(d)); Modal.close(); })
+                  .catch(err => { Toast.show('error', err.message); restore(); setBtnLoading(btn, false); });
+              }
+            }));
+          }
+        });
+        PayrollService.history().then(d => dt.setData(d)).catch(err => Toast.show('error', err.message));
+      }
+      function showPayslip() {
+        const body = $('#payroll-tab-body');
+        body.innerHTML = `<div id="ps-table"></div>`;
+        const dt = DataTable($('#ps-table'), {
+          columns: [
+            { key: 'period', label: 'Periode', sortable: true },
+            { key: 'gross', label: 'Gross', render: r => fmtCurrency(r.gross) },
+            { key: 'deductions', label: 'Potongan', render: r => fmtCurrency(r.deductions) },
+            { key: 'net', label: 'Take Home Pay', render: r => `<strong>${fmtCurrency(r.net)}</strong>` },
+            { key: 'status', label: 'Status', render: r => r.status === 'Published' ? `<span class="badge badge-success">Published</span>` : `<span class="badge badge-warning">Pending</span>` },
+            { key: '_actions', label: '', render: r => r.status === 'Published' ? `<button class="btn btn-outline btn-sm" data-dl="${r.id}">${ic('export')}<span>Download</span></button>` : '' }
+          ], data: [], loading: true, searchable: false,
+          afterRender() {
+            $$('[data-dl]', $('#ps-table')).forEach(b => b.onclick = () => {
+              const restore = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Mengunduh...</span>');
+              downloadPayslipPdfClient(b.dataset.dl).finally(() => restore());
+            });
+          }
+        });
+        PayrollService.myPayslips().then(d => dt.setData(d)).catch(err => Toast.show('error', err.message));
+      }
+      $$('.tab', main).forEach(tab => tab.onclick = () => { $$('.tab', main).forEach(t => t.classList.remove('active')); tab.classList.add('active'); tab.dataset.tab === 'history' ? showHistory() : showPayslip(); });
+      if (isPayrollAdmin) showHistory(); else showPayslip();
+      if (isPayrollAdmin) $('#btn-import-payroll').onclick = () => {
+        Modal.open({
+        title: 'Import Payroll (Excel)', bodyHtml: `
+      <div class="field"><label>Periode</label><input class="input" type="month" id="imp-period"></div>
+      <div class="field"><label>File Excel <span class="req">*</span></label><div class="grid grid-2" style="gap:var(--sp-2);"><input class="input" type="file" accept=".xlsx,.xls" id="imp-file"><button class="btn btn-outline" id="btn-imp-template" type="button">${ic('export')}<span>Unduh Template</span></button></div></div>
+      <div class="text-2" style="font-size:12px;">Kolom dibaca: Employee Number, Gaji, Uang Makan, Service Charge, Overtime, Tunjangan JKN/JKK/JKM/JHT/JKP, Premi JKN/JKK/JKM/JHT/JKP, PPH 21, Kasbon, Terlambat, Jumlah Hari Kerja, Di Transfer Ke. Total Income &amp; Total Deduction dihitung otomatis. Baris dengan Employee Number yang tidak cocok data karyawan akan dilewati.</div>
+      <div id="imp-preview" style="margin-top:var(--sp-4);"></div>`,
+        actions: [{ label: 'Batal', cls: 'btn-outline' }, {
+          label: 'Import', cls: 'btn-primary', close: false, onClick: (btn) => {
+            const period = $('#imp-period').value;
+            const fileEl = $('#imp-file');
+            if (!period) { Toast.show('error', 'Periode wajib diisi.'); return; }
+            if (!fileEl.files || !fileEl.files[0]) { Toast.show('error', 'Pilih file Excel terlebih dahulu.'); return; }
+            const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Mengimpor...</span>');
+            parsePayrollExcel(fileEl.files[0]).then(rows => {
+              if (!rows.length) { Toast.show('error', 'Tidak ada baris valid ditemukan di file (cek Employee Number cocok dengan Employee Directory).'); restore(); return; }
+              return PayrollService.import(period, rows).then(() => {
+                Toast.show('success', rows.length + ' payslip berhasil diimport sebagai Draft.'); Modal.close(); showHistory();
+              });
+            }).catch(err => { Toast.show('error', err.message); restore(); });
+          }
+        }]
+        });
+        $('#btn-imp-template').onclick = () => downloadImportTemplate('payroll').catch(err => Toast.show('error', err.message));
+         $('#imp-file').onchange = () => {
+           const f = $('#imp-file').files[0];
+           const prev = $('#imp-preview');
+           if (!f) { prev.innerHTML = ''; return; }
+           prev.innerHTML = `<span class="text-2" style="font-size:12px;">Membaca file...</span>`;
+           parsePayrollExcel(f).then(rows => {
+             prev.innerHTML = rows.length
+               ? `<span class="badge badge-success">${rows.length} baris cocok dan siap diimport</span>`
+               : `<span class="badge badge-danger">Tidak ada baris cocok — cek kolom Employee Number</span>`;
+           }).catch(err => { prev.innerHTML = `<span class="badge badge-danger">${escapeHtml(err.message)}</span>`; });
+         };
+       };
+       if (isPayrollAdmin) $('#btn-export-payslip-data').onclick = () => {
+         Modal.open({
+         title: 'Export Data Slip Gaji', bodyHtml: `
+       <div class="field"><label>Periode</label><input class="input" type="month" id="exp-period"></div>
+       <div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Data otomatis terisi dari payroll yang sudah di-import (Gaji, Tunjangan, Premi, PPH 21, Kasbon, Terlambat, dll). Unduh Excel lalu buka di payslip_generator: <span class="mono">python3 generate_payslip.py --excel data_karyawan.xlsx --outdir output</span></div>`,
+          actions: [{ label: 'Batal', cls: 'btn-outline' }, {
+            label: 'Export Excel', cls: 'btn-primary', close: false, onClick: (btn) => {
+              const period = $('#exp-period').value;
+              if (!period) { Toast.show('error', 'Periode wajib diisi.'); return; }
+              const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Mengekspor...</span>');
+              PayrollService.exportData(period).then(res => {
+                if (!res.rows || !res.rows.length) { Toast.show('error', 'Tidak ada payslip untuk periode ' + period + '. Import payroll terlebih dahulu.'); Modal.close(); return; }
+                return getPayrollComponentsCached().then(comps => {
+                  const c = comps || DEFAULT_PAYROLL_COMPONENTS_FE;
+                  const headers = ['nama','jabatan','divisi','status','tanggal_bergabung','tanggal_slip','periode','jumlah_hari_kerja']
+                    .concat(c.filter(x => x.type === 'income').map(x => x.exportKey), c.filter(x => x.type === 'deduct').map(x => x.exportKey))
+                    .concat(['bank_nama','bank_rekening','lokasi','perusahaan','penandatangan']);
+                  const rows = res.rows.map(r => headers.map(h => r[h]));
+                  return loadXLSX().then(() => {
+                    const aoa = [headers].concat(rows);
+                    const ws = XLSX.utils.aoa_to_sheet(aoa);
+                    const wb = XLSX.utils.book_new();
+                    XLSX.utils.book_append_sheet(wb, ws, 'Data Karyawan');
+                    const data = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+                    const blob = new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a'); a.href = url; a.download = 'data_karyawan.xlsx'; a.click();
+                    URL.revokeObjectURL(url);
+                    Toast.show('success', res.rows.length + ' data slip diekspor.'); Modal.close();
+                  });
+                });
+              }).catch(err => { Toast.show('error', err.message); restore(); });
+            }
+          }]
+          });
+        };
+      };
+
+    function loadXLSX() {
+      return new Promise((resolve, reject) => {
+        if (typeof XLSX !== 'undefined') { resolve(); return; }
+        const s = document.createElement('script');
+        s.src = 'https:/' + '/cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+        s.onload = () => resolve();
+        s.onerror = () => reject(new Error('Gagal memuat pustaka Excel. Periksa koneksi internet lalu coba lagi.'));
+        document.head.appendChild(s);
+      });
+    }
+
+    function readExcelWorkbook_(arrayBuffer, file) {
+      const bytes = new Uint8Array(arrayBuffer || []);
+      const fileName = String((file && file.name) || 'file').toLowerCase();
+      if (!bytes.length) throw new Error('File kosong.');
+
+      const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
+      const isOle = bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
+      const head = new TextDecoder('utf-8').decode(bytes.slice(0, Math.min(bytes.length, 1024))).trimStart().toLowerCase();
+      const looksHtml = head.startsWith('<!doctype html') || head.startsWith('<html') || head.indexOf('<table') >= 0;
+      const looksDelimited = fileName.endsWith('.csv') || fileName.endsWith('.tsv');
+
+      try {
+        if (isZip || isOle) return XLSX.read(arrayBuffer, { type: 'array' });
+        if (looksHtml || looksDelimited) {
+          const text = new TextDecoder('utf-8').decode(bytes);
+          return XLSX.read(text, { type: 'string' });
+        }
+        throw new Error('File bukan workbook Excel yang valid.');
+      } catch (err) {
+        const msg = String((err && err.message) || err || '');
+        if (/unsupported ZIP Compression method|invalid zip|zip/i.test(msg)) {
+          throw new Error('File Excel tidak bisa dibaca. Simpan ulang sebagai .xlsx standar dari Excel/Google Sheets, pastikan bukan file terproteksi password, bukan shortcut/preview, dan coba import lagi.');
+        }
+        throw new Error('Format file tidak valid: ' + msg);
+      }
+    }
+
+    function normalizeEmployeeRow_(raw) {
+      const norm = {};
+      Object.keys(raw).forEach(k => { norm[k.trim().toLowerCase().replace(/[\s_]+/g, '')] = raw[k]; });
+      const yn = String(norm['buatakunlogin'] || norm['createlogin'] || '').trim().toLowerCase();
+      return {
+        fullName: String(norm['namalengkap'] || norm['fullname'] || norm['nama'] || '').trim(),
+        department: String(norm['departemen'] || norm['department'] || '').trim(),
+        position: String(norm['posisi'] || norm['position'] || '').trim(),
+        hireDate: norm['tanggalmasuk'] || norm['hiredate'] || '',
+        phone: String(norm['telepon'] || norm['phone'] || '').trim(),
+        email: String(norm['email'] || '').trim(),
+        createLogin: yn === 'y' || yn === 'yes' || yn === 'ya',
+        role: String(norm['role'] || 'Employee').trim()
+      };
+    }
+
+    function parseEmployeeExcel(file) {
+      return loadXLSX().then(() => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Gagal membaca file.'));
+        reader.onload = (e) => {
+          try {
+            const wb = readExcelWorkbook_(e.target.result, file);
+            const sheet = wb.Sheets[wb.SheetNames[0]];
+            const raw = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+            const rows = raw.map(normalizeEmployeeRow_).filter(r => r.fullName);
+            resolve(rows);
+          } catch (err) { reject(err); }
+        };
+        reader.readAsArrayBuffer(file);
+      }));
+    }
+
+    function numFromCell_(v) {
+      if (v === undefined || v === null || v === '') return 0;
+      const s = String(v).trim().replace(/\s/g, '');
+      if (!s) return 0;
+      const hasDot = s.includes('.'), hasComma = s.includes(',');
+      let t;
+      if (hasDot && hasComma) t = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+      else if (hasComma) t = s.split(',').length > 2 ? s.replace(/,/g, '') : s.replace(',', '.');
+      else t = s;
+      return Number(t) || 0;
+    }
+
+    function payrollVal(norm, base, marker) {
+      if (norm[base] !== undefined && String(norm[base]) !== '') return norm[base];
+      if (marker) {
+        const hit = Object.keys(norm).find(k => k.indexOf(base) === 0 && k.indexOf(marker) > -1);
+        if (hit !== undefined) return norm[hit];
+      }
+      const hit = Object.keys(norm).find(k => k.indexOf(base) === 0);
+      return hit !== undefined ? norm[hit] : '';
+    }
+
+    let PAYROLL_COMPONENTS = null;
+    function getPayrollComponentsCached() {
+      if (PAYROLL_COMPONENTS) return Promise.resolve(PAYROLL_COMPONENTS);
+      return PayrollService.components().then(res => {
+        PAYROLL_COMPONENTS = (res && res.components && res.components.length) ? res.components : null;
+        return PAYROLL_COMPONENTS;
+      }).catch(() => PAYROLL_COMPONENTS);
+    }
+    const DEFAULT_PAYROLL_COMPONENTS_FE = [
+      { type: 'income', label: 'Gaji', key: 'Gaji', aliases: ['gaji'] },
+      { type: 'income', label: 'Uang Makan', key: 'UangMakan', aliases: ['uangmakan'] },
+      { type: 'income', label: 'Service Charge', key: 'ServiceCharge', aliases: ['servicecharge'] },
+      { type: 'income', label: 'Overtime', key: 'Overtime', aliases: ['overtime', 'lembur'] },
+      { type: 'income', label: 'Tunjangan JKN', key: 'TunjanganJKN', aliases: ['tunjanganjkn'], marker: 'tunjanganjkn' },
+      { type: 'income', label: 'Tunjangan JKK', key: 'TunjanganJKK', aliases: ['tunjanganjkk'], marker: 'tunjanganjkk' },
+      { type: 'income', label: 'Tunjangan JKM', key: 'TunjanganJKM', aliases: ['tunjanganjkm'], marker: 'tunjanganjkm' },
+      { type: 'income', label: 'Tunjangan JHT', key: 'TunjanganJHT', aliases: ['tunjanganjht'], marker: 'tunjanganjht' },
+      { type: 'income', label: 'Tunjangan JKP', key: 'TunjanganJKP', aliases: ['tunjanganjkp'], marker: 'tunjanganjkp' },
+      { type: 'deduct', label: 'Premi JKN (4% Perusahaan)', key: 'PremiJKN', aliases: ['premijkn'], marker: 'premijkn', markerContains: 'perusahaan' },
+      { type: 'deduct', label: 'Premi JKN (1% Karyawan)', key: 'PremiJKNKaryawan', aliases: ['premijknkaryawan'], marker: 'premijkn', markerContains: 'karyawan' },
+      { type: 'deduct', label: 'Premi JKK', key: 'PremiJKK', aliases: ['premijkk'], marker: 'premijkk' },
+      { type: 'deduct', label: 'Premi JKM', key: 'PremiJKM', aliases: ['premijkm'], marker: 'premijkm' },
+      { type: 'deduct', label: 'Premi JHT (3.7% Perusahaan)', key: 'PremiJHT', aliases: ['premijht'], marker: 'premijht', markerContains: 'perusahaan' },
+      { type: 'deduct', label: 'Premi JHT (2% Karyawan)', key: 'PremiJHTKaryawan', aliases: ['premijhtkaryawan'], marker: 'premijht', markerContains: 'karyawan' },
+      { type: 'deduct', label: 'Premi JKP', key: 'PremiJKP', aliases: ['premijkp'], marker: 'premijkp' },
+      { type: 'deduct', label: 'PPH 21', key: 'PPH21', aliases: ['pph21', 'pph'] },
+      { type: 'deduct', label: 'Kasbon', key: 'Kasbon', aliases: ['kasbon'] },
+      { type: 'deduct', label: 'Terlambat', key: 'Terlambat', aliases: ['terlambat'] },
+      { type: 'deduct', label: 'Over Payment SC', key: 'OverPaymentSC', aliases: ['overpaymentsc', 'overpayment'] }
+    ];
+
+    function compValueFromNorm_(norm, comp) {
+      const aliases = comp.aliases || [];
+      for (let i = 0; i < aliases.length; i++) {
+        if (norm[aliases[i]] !== undefined && String(norm[aliases[i]]) !== '') return norm[aliases[i]];
+      }
+      if (comp.marker) {
+        const hit = Object.keys(norm).find(k => k.indexOf(comp.marker) === 0 && (comp.markerContains ? k.indexOf(comp.markerContains) > -1 : true));
+        if (hit !== undefined) return norm[hit];
+      }
+      return '';
+    }
+
+    function normalizePayrollRow_(raw, comps) {
+      const norm = {};
+      Object.keys(raw).forEach(k => { norm[String(k).trim().toLowerCase().replace(/[^a-z0-9]+/g, '')] = raw[k]; });
+      const empNum = norm['employeenumber'] || norm['empnumber'] || norm['nokaryawan'] || norm['employeeno'];
+      const explicitGross = (norm['gross'] !== undefined && norm['gross'] !== '') || (norm['gajikotor'] !== undefined && norm['gajikotor'] !== '');
+      const explicitDed = (norm['deductions'] !== undefined && norm['deductions'] !== '') || (norm['potongan'] !== undefined && norm['potongan'] !== '');
+      const c = {};
+      (comps || DEFAULT_PAYROLL_COMPONENTS_FE).forEach(comp => { c[comp.key] = numFromCell_(compValueFromNorm_(norm, comp)); });
+      const incomeCols = (comps || DEFAULT_PAYROLL_COMPONENTS_FE).filter(x => x.type === 'income').map(x => x.key);
+      const deductCols = (comps || DEFAULT_PAYROLL_COMPONENTS_FE).filter(x => x.type === 'deduct').map(x => x.key);
+      const gross = explicitGross ? numFromCell_(norm['gross'] || norm['gajikotor']) : incomeCols.reduce((s, k) => s + (c[k] || 0), 0);
+      const deductions = explicitDed ? numFromCell_(norm['deductions'] || norm['potongan']) : deductCols.reduce((s, k) => s + (c[k] || 0), 0);
+      c.workDays = numFromCell_(norm['jumlahharikerja']);
+      c.bankTransfer = String(norm['ditransferke'] || norm['bank'] || norm['rekening'] || '').trim();
+      return { empNum: empNum ? String(empNum).trim() : '', gross: gross, deductions: deductions, components: c };
+    }
+
+    function parsePayrollExcel(file) {
+      return loadXLSX().then(() => getPayrollComponentsCached()).then(comps => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Gagal membaca file.'));
+        reader.onload = (e) => {
+          try {
+            const wb = readExcelWorkbook_(e.target.result, file);
+            const sheet = wb.Sheets[wb.SheetNames[0]];
+            const raw = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+            const empByNumber = {};
+            EMPLOYEE_CACHE.forEach(emp => { empByNumber[emp.employeeNumber] = emp; });
+            const rows = [];
+            raw.forEach(r => {
+              const n = normalizePayrollRow_(r, comps);
+              const emp = n.empNum ? empByNumber[n.empNum] : null;
+              if (emp) rows.push({ employeeId: emp.id, gross: n.gross, deductions: n.deductions, components: n.components });
+            });
+            resolve(rows);
+          } catch (err) { reject(err); }
+        };
+        reader.readAsArrayBuffer(file);
+      }));
+    }
+
+
+    /* =========================================================
+       PAGE: REPORTS
+       ========================================================= */
+    function exportToExcel(fileName, headers, rows) {
+      return loadXLSX().then(() => {
+        const aoa = [headers].concat(rows);
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Report');
+        const data = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+        const blob = new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = fileName; a.click();
+        URL.revokeObjectURL(url);
+      });
+    }
+
+    function downloadImportTemplate(kind, period) {
+      if (kind === 'employee') {
+        const headers = ['Nama Lengkap', 'Departemen', 'Posisi', 'Tanggal Masuk', 'Telepon', 'Email', 'Buat Akun Login', 'Role'];
+        const rows = [['Budi Santoso', 'F&B Service', 'Waiter', '2026-01-05', '081234567890', 'budi@example.com', 'Y', 'Employee']];
+        return exportToExcel('Template_Import_Karyawan.xlsx', headers, rows);
+      }
+      if (kind === 'payroll') {
+        return getPayrollComponentsCached().then(comps => {
+          const c = comps || DEFAULT_PAYROLL_COMPONENTS_FE;
+          const headers = ['Employee Number', 'Nama', 'Jumlah Hari Kerja', 'Di Transfer Ke']
+            .concat(c.filter(x => x.type === 'income').map(x => x.label), c.filter(x => x.type === 'deduct').map(x => x.label));
+          const rows = EMPLOYEE_CACHE.filter(e => e.active).map(e => [e.employeeNumber, e.fullName].concat(headers.slice(2).map(() => '')));
+          return exportToExcel('Template_Import_Payroll.xlsx', headers, rows);
+        });
+      }
+      if (kind === 'roster') {
+        let mo = AppState.rosterMonth.month, yr = AppState.rosterMonth.year;
+        if (period) {
+          const pm = /^(\d{4})-(\d{2})$/.exec(period);
+          if (pm) { yr = Number(pm[1]); mo = Number(pm[2]) - 1; }
+        }
+        const dates = [];
+        for (let d = new Date(yr, mo - 1, 26); d.getTime() <= new Date(yr, mo, 25).getTime(); d.setDate(d.getDate() + 1)) {
+          dates.push(isoDate(d.getFullYear(), d.getMonth(), d.getDate()));
+        }
+        const headers = ['Nama', 'Emp ID'].concat(dates);
+        const rows = EMPLOYEE_CACHE.filter(e => e.active).map(e => [e.fullName, e.id].concat(dates.map(() => '')));
+        const label = new Date(yr, mo, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }).replace(/ /g, '_');
+        return exportToExcel('Template_Roster_' + label + '.xlsx', headers, rows);
+      }
+      return Promise.reject(new Error('Template tidak dikenal.'));
+    }
+
+    function reportStatusBadge(status) {
+      const cls = { 'On Time': 'badge-success', Late: 'badge-warning', 'Early Leave': 'badge-warning', Incomplete: 'badge-danger', Approved: 'badge-success', Pending: 'badge-warning', Rejected: 'badge-danger', Published: 'badge-success', Draft: 'badge-warning', Libur: 'badge-neutral', 'On Call': 'badge-neutral' }[status] || 'badge-warning';
+      if (status === 'Early Leave') return `<span class="badge ${cls}">Early Leave</span>`;
+      return `<span class="badge ${cls}">${status}</span>`;
+    }
+
+    function reportStatBoxes(stats) {
+      return stats.map(s => `<div><div class="text-2" style="font-size:11px;">${s.label}</div><div style="font-family:var(--font-display);font-size:24px;font-weight:600;${s.color ? 'color:' + s.color + ';' : ''}">${s.value}</div></div>`).join('');
+    }
+
+    const REPORT_DEFS = {
+      attendance: {
+        searchKeys: ['employeeName', 'department', 'shift', 'status'],
+        tableCols(isEmployee) {
+          const base = [
+            { key: 'date', label: 'Tanggal', sortable: true, render: r => fmtDate(r.date) },
+            { key: 'shift', label: 'Shift' },
+            { key: 'checkIn', label: 'Clock In' },
+            { key: 'checkOut', label: 'Clock Out', render: r => r.checkOut || '<span class="text-2">—</span>' },
+            { key: 'status', label: 'Status', render: r => reportStatusBadge(r.status) },
+            { key: 'earlyMin', label: 'Pulang Awal', render: r => r.earlyMin > 0 ? `<span class="text-2">${r.earlyMin}m</span>` : '<span class="text-2">—</span>' }
+          ];
+          return isEmployee ? base : [{ key: 'employeeName', label: 'Karyawan', sortable: true }, { key: 'department', label: 'Departemen', sortable: true }].concat(base);
+        },
+        exportHeaders(isEmployee) {
+          const base = ['Tanggal', 'Shift', 'Clock In', 'Clock Out', 'Status', 'Pulang Awal (m)'];
+          return isEmployee ? base : ['Karyawan', 'Departemen'].concat(base);
+        },
+        exportRow(r, isEmployee) {
+          const base = [r.date, r.shift, r.checkIn, r.checkOut || '', r.status, r.earlyMin > 0 ? r.earlyMin : ''];
+          return isEmployee ? base : [r.employeeName, r.department].concat(base);
+        },
+        stats(s) {
+          return [
+            { label: 'Total Hadir', value: s.present },
+            { label: 'Terlambat', value: s.late, color: 'var(--c-warning)' },
+            { label: 'Pulang Awal', value: s.early, color: 'var(--c-warning)' },
+            { label: 'Tidak Lengkap', value: s.incomplete, color: 'var(--c-danger)' },
+            { label: 'GPS Ditolak', value: s.gpsRejected, color: 'var(--c-danger)' }
+          ];
+        }
+      },
+      leave: {
+        searchKeys: ['employeeName', 'department', 'reason', 'status'],
+        tableCols(isEmployee) {
+          const base = [
+            { key: 'dateStart', label: 'Mulai', render: r => fmtDate(r.dateStart) },
+            { key: 'dateEnd', label: 'Selesai', render: r => fmtDate(r.dateEnd) },
+            { key: 'days', label: 'Hari' },
+            { key: 'reason', label: 'Alasan' },
+            { key: 'status', label: 'Status', render: r => reportStatusBadge(r.status) }
+          ];
+          return isEmployee ? base : [{ key: 'employeeName', label: 'Karyawan', sortable: true }, { key: 'department', label: 'Departemen', sortable: true }].concat(base);
+        },
+        exportHeaders(isEmployee) {
+          const base = ['Mulai', 'Selesai', 'Hari', 'Alasan', 'Status'];
+          return isEmployee ? base : ['Karyawan', 'Departemen'].concat(base);
+        },
+        exportRow(r, isEmployee) {
+          const base = [r.dateStart, r.dateEnd, r.days, r.reason, r.status];
+          return isEmployee ? base : [r.employeeName, r.department].concat(base);
+        },
+        stats(s) {
+          return [
+            { label: 'Total Pengajuan', value: s.total },
+            { label: 'Disetujui', value: s.approved, color: 'var(--c-success)' },
+            { label: 'Pending', value: s.pending, color: 'var(--c-warning)' },
+            { label: 'Ditolak', value: s.rejected, color: 'var(--c-danger)' }
+          ];
+        }
+      },
+      overtime: {
+        searchKeys: ['employeeName', 'department', 'reason', 'status'],
+        tableCols(isEmployee) {
+          const base = [
+            { key: 'dateStart', label: 'Mulai', render: r => fmtDate(r.dateStart) },
+            { key: 'dateEnd', label: 'Selesai', render: r => fmtDate(r.dateEnd) },
+            { key: 'days', label: 'Hari' },
+            { key: 'jam', label: 'Jam', render: r => r.timeStart && r.timeEnd ? `${r.timeStart} – ${r.timeEnd}` : '<span class="text-2">—</span>' },
+            { key: 'durationMin', label: 'Durasi', render: r => r.durationMin != null ? `${r.durationMin} mnt` : '<span class="text-2">—</span>' },
+            { key: 'reason', label: 'Alasan' },
+            { key: 'status', label: 'Status', render: r => reportStatusBadge(r.status) }
+          ];
+          return isEmployee ? base : [{ key: 'employeeName', label: 'Karyawan', sortable: true }, { key: 'department', label: 'Departemen', sortable: true }].concat(base);
+        },
+        exportHeaders(isEmployee) {
+          const base = ['Mulai', 'Selesai', 'Hari', 'Jam', 'Durasi (menit)', 'Alasan', 'Status'];
+          return isEmployee ? base : ['Karyawan', 'Departemen'].concat(base);
+        },
+        exportRow(r, isEmployee) {
+          const base = [r.dateStart, r.dateEnd, r.days, r.timeStart && r.timeEnd ? `${r.timeStart} - ${r.timeEnd}` : '', r.durationMin != null ? r.durationMin : '', r.reason, r.status];
+          return isEmployee ? base : [r.employeeName, r.department].concat(base);
+        },
+        stats(s) {
+          return [
+            { label: 'Total Pengajuan', value: s.total },
+            { label: 'Disetujui', value: s.approved, color: 'var(--c-success)' },
+            { label: 'Total Menit (Disetujui)', value: s.approvedMin != null ? s.approvedMin : 0, color: 'var(--c-primary)' },
+            { label: 'Pending', value: s.pending, color: 'var(--c-warning)' },
+            { label: 'Ditolak', value: s.rejected, color: 'var(--c-danger)' }
+          ];
+        }
+      },
+      payroll: {
+        searchKeys: ['period', 'status'],
+        tableCols(isEmployee) {
+          if (isEmployee) return [
+            { key: 'period', label: 'Periode', sortable: true },
+            { key: 'gross', label: 'Gross', render: r => fmtCurrency(r.gross) },
+            { key: 'deductions', label: 'Potongan', render: r => fmtCurrency(r.deductions) },
+            { key: 'net', label: 'Take Home Pay', render: r => `<strong>${fmtCurrency(r.net)}</strong>` },
+            { key: 'status', label: 'Status', render: r => reportStatusBadge(r.status) }
+          ];
+          return [
+            { key: 'period', label: 'Periode', sortable: true },
+            { key: 'employeeCount', label: 'Jumlah Karyawan' },
+            { key: 'totalAmount', label: 'Total', sortable: true, render: r => fmtCurrency(r.totalAmount) },
+            { key: 'importedBy', label: 'Diimpor Oleh' },
+            { key: 'status', label: 'Status', render: r => reportStatusBadge(r.status) }
+          ];
+        },
+        exportHeaders(isEmployee) {
+          return isEmployee ? ['Periode', 'Gross', 'Potongan', 'Take Home Pay', 'Status'] : ['Periode', 'Jumlah Karyawan', 'Total', 'Diimpor Oleh', 'Status'];
+        },
+        exportRow(r, isEmployee) {
+          return isEmployee ? [r.period, r.gross, r.deductions, r.net, r.status] : [r.period, r.employeeCount, r.totalAmount, r.importedBy, r.status];
+        },
+        stats(s, isEmployee) {
+          return isEmployee ? [
+            { label: 'Total Slip', value: s.count },
+            { label: 'Gross', value: fmtCurrency(s.gross) },
+            { label: 'Potongan', value: fmtCurrency(s.deductions), color: 'var(--c-warning)' },
+            { label: 'Take Home Pay', value: fmtCurrency(s.net), color: 'var(--c-success)' }
+          ] : [
+            { label: 'Jumlah Payroll', value: s.count },
+            { label: 'Karyawan', value: s.employeeCount },
+            { label: 'Total', value: fmtCurrency(s.totalAmount), color: 'var(--c-success)' }
+          ];
+        }
+      },
+      'employee-summary': {
+        searchKeys: ['department'],
+        tableCols() {
+          return [
+            { key: 'department', label: 'Departemen', sortable: true },
+            { key: 'total', label: 'Total', sortable: true },
+            { key: 'active', label: 'Aktif', render: r => `<span class="badge badge-success">${r.active}</span>` },
+            { key: 'resigned', label: 'Resigned', render: r => r.resigned > 0 ? `<span class="badge badge-danger">${r.resigned}</span>` : '<span class="text-2">0</span>' }
+          ];
+        },
+        exportHeaders() { return ['Departemen', 'Total', 'Aktif', 'Resigned']; },
+        exportRow(r) { return [r.department, r.total, r.active, r.resigned]; },
+        stats(s) {
+          return [
+            { label: 'Total Karyawan', value: s.totalEmployees },
+            { label: 'Departemen', value: s.totalDepartments },
+            { label: 'Aktif', value: s.active, color: 'var(--c-success)' },
+            { label: 'Resigned', value: s.resigned, color: 'var(--c-danger)' }
+          ];
+        }
+      },
+      'late-report': {
+        searchKeys: ['employeeName', 'department', 'shift'],
+        tableCols(isEmployee) {
+          const base = [
+            { key: 'date', label: 'Tanggal', sortable: true, render: r => fmtDate(r.date) },
+            { key: 'shift', label: 'Shift' },
+            { key: 'checkIn', label: 'Clock In' },
+            { key: 'lateMin', label: 'Menit Telat', sortable: true, render: r => `<span class="mono" style="color:var(--c-warning);font-weight:600;">${r.lateMin}m</span>` }
+          ];
+          return isEmployee ? base : [{ key: 'employeeName', label: 'Karyawan', sortable: true }, { key: 'department', label: 'Departemen', sortable: true }].concat(base);
+        },
+        exportHeaders(isEmployee) {
+          const base = ['Tanggal', 'Shift', 'Clock In', 'Menit Telat'];
+          return isEmployee ? base : ['Karyawan', 'Departemen'].concat(base);
+        },
+        exportRow(r, isEmployee) {
+          const base = [r.date, r.shift, r.checkIn, r.lateMin];
+          return isEmployee ? base : [r.employeeName, r.department].concat(base);
+        },
+        stats(s) {
+          return [
+            { label: 'Total Kejadian', value: s.total },
+            { label: 'Total Menit', value: s.totalMin + 'm', color: 'var(--c-warning)' },
+            { label: 'Rata2 Menit', value: s.avgMin + 'm', color: 'var(--c-warning)' }
+          ];
+        }
+      }
+    };
+
+    function openReportModal(report) {
+      const isEmployee = AppState.user.role === 'Employee';
+      const def = REPORT_DEFS[report.key];
+      const period = AppState.rosterMonth.year + '-' + String(AppState.rosterMonth.month + 1).padStart(2, '0');
+      let current = { rows: [] };
+      Modal.open({
+        title: report.label, size: 'lg', bodyHtml: `
+      <div class="field"><label>Periode</label><input class="input" type="month" id="rep-period" value="${period}"><div class="text-2" style="font-size:12px;margin-top:4px;">Periode 26 — 25: laporan mencakup tgl 26 bulan sebelumnya s/d tgl 25 bulan yang dipilih.</div></div>
+      <div id="rep-modal-stats" class="grid grid-4" style="margin-bottom:var(--sp-6);"><div class="section-loader"><div class="spinner"></div></div></div>
+      <div id="rep-modal-table"></div>
+      <div id="rep-modal-peremp"></div>`,
+        actions: [
+          { label: 'Tutup', cls: 'btn-outline' },
+          { label: 'Export Excel', cls: 'btn-primary', close: false, onClick: (btn) => {
+            if (!current.rows.length) { Toast.show('warning', 'Belum ada data untuk diexport pada periode ini.'); return; }
+            const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Mengekspor...</span>');
+            exportToExcel(report.label.replace(/\s+/g, '_') + '_' + $('#rep-period').value + '.xlsx', def.exportHeaders(isEmployee), current.rows.map(r => def.exportRow(r, isEmployee)))
+              .then(() => Toast.show('success', 'Report diexport ke Excel.'))
+              .catch(err => Toast.show('error', err.message)).finally(() => restore());
+          } }
+        ]
+      });
+      function load(p) {
+        const statsEl = $('#rep-modal-stats');
+        statsEl.innerHTML = '<div class="section-loader"><div class="spinner"></div></div>';
+        $('#rep-modal-table').innerHTML = '';
+        const perEmpEl = $('#rep-modal-peremp');
+        if (perEmpEl) perEmpEl.innerHTML = '';
+        ReportService.get(report.key, p).then(res => {
+          current.rows = res.rows || [];
+          statsEl.innerHTML = reportStatBoxes(def.stats(res.summary || {}, isEmployee));
+          DataTable($('#rep-modal-table'), { columns: def.tableCols(isEmployee), data: current.rows, searchKeys: def.searchKeys, emptyText: 'Tidak ada data untuk periode ini.' });
+          const perEmp = res.perEmployee;
+          if (perEmpEl && report.key === 'overtime' && perEmp && perEmp.length) {
+            perEmpEl.innerHTML = `<div class="card" style="margin-top:var(--sp-6);"><div class="card-head"><h3>Total per Karyawan</h3></div><div class="card-body"></div></div>`;
+            DataTable(perEmpEl.querySelector('.card-body'), {
+              columns: [
+                { key: 'employeeName', label: 'Karyawan', sortable: true },
+                { key: 'department', label: 'Departemen', sortable: true },
+                { key: 'requests', label: 'Jumlah Request', sortable: true },
+                { key: 'durationMin', label: 'Total Durasi', sortable: true, render: r => `${r.durationMin} mnt` }
+              ],
+              data: perEmp, searchKeys: ['employeeName', 'department'], emptyText: 'Tidak ada data.'
+            });
+          }
+        }).catch(err => { statsEl.innerHTML = `<div class="dt-empty">${ic('warning')}<div>${escapeHtml(err.message)}</div></div>`; });
+      }
+      $('#rep-period').onchange = e => load(e.target.value);
+      load(period);
+    }
+
+    function renderReports(main) {
+      const reports = [
+        { key: 'attendance', label: 'Attendance Report', icon: 'attendance', desc: 'Rekap kehadiran, keterlambatan, dan ketidakhadiran per periode.' },
+        { key: 'leave', label: 'Leave Report', icon: 'requests', desc: 'Rekap penggunaan cuti per karyawan dan departemen.' },
+        { key: 'overtime', label: 'Overtime Report', icon: 'clock', desc: 'Rekap jam lembur per karyawan dan departemen.' },
+        { key: 'payroll', label: 'Payroll Report', icon: 'payroll', desc: 'Rekap total payroll per periode.' },
+        { key: 'employee-summary', label: 'Employee Summary', icon: 'employee', desc: 'Ringkasan headcount per departemen dan status.' },
+        { key: 'late-report', label: 'Late Report', icon: 'clock', desc: 'Detail keterlambatan per karyawan (menit) per periode.' }
+      ];
+      const isEmployee = AppState.user.role === 'Employee';
+      const curPeriod = AppState.rosterMonth.year + '-' + String(AppState.rosterMonth.month + 1).padStart(2, '0');
+      main.innerHTML = `
+    <div class="page-head"><div><h1>Reports</h1><div class="sub">Laporan operasional on-demand</div></div></div>
+    <div class="grid grid-3" style="margin-bottom:var(--sp-7);">
+      ${reports.map(r => `<div class="card card-pad" style="cursor:pointer;" data-report="${r.key}">
+        <div class="icon-badge" style="width:38px;height:38px;background:var(--c-primary-100);color:var(--c-primary-600);border-radius:var(--radius-md);display:flex;align-items:center;justify-content:center;margin-bottom:var(--sp-4);">${ic(r.icon)}</div>
+        <h4 style="margin-bottom:6px;">${r.label}</h4><div class="text-2" style="font-size:12.5px;">${r.desc}</div>
+      </div>`).join('')}
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Attendance Summary &middot; ${isEmployee ? 'Riwayat Saya' : 'Seluruh Tim'} &middot; ${fmtDate(new Date())}</h3><button class="btn btn-outline btn-sm" id="btn-export-report">${ic('export')}<span>Export Excel</span></button></div>
+      <div class="card-body">
+        <div id="rep-stats" class="grid grid-4" style="margin-bottom:var(--sp-6);"><div class="section-loader"><div class="spinner"></div></div></div>
+        <div id="rep-table"></div>
+      </div>
+    </div>`;
+      let summaryRows = [];
+      (isEmployee ? AttendanceService.myHistory() : AttendanceService.teamHistory()).then(scoped => {
+        const range = periodRange26(curPeriod);
+        summaryRows = scoped.filter(a => inDateRange_(a.date, range));
+        const statsEl = $('#rep-stats');
+        if (statsEl) statsEl.innerHTML = reportStatBoxes([
+          { label: 'Total Hadir', value: summaryRows.filter(a => a.status !== 'Incomplete' && a.status !== 'Libur' && a.status !== 'On Call').length },
+          { label: 'Terlambat', value: summaryRows.filter(a => a.status === 'Late').length, color: 'var(--c-warning)' },
+          { label: 'Pulang Awal', value: summaryRows.filter(a => a.earlyMin > 0).length, color: 'var(--c-warning)' },
+          { label: 'Tidak Lengkap', value: summaryRows.filter(a => a.status === 'Incomplete').length, color: 'var(--c-danger)' },
+          { label: 'GPS Ditolak', value: summaryRows.filter(a => a.gps === 'Rejected').length, color: 'var(--c-danger)' }
+        ]);
+        DataTable($('#rep-table'), {
+          columns: isEmployee ? [
+            { key: 'date', label: 'Tanggal', sortable: true, render: r => fmtDate(r.date) },
+            { key: 'shift', label: 'Shift' },
+            { key: 'checkIn', label: 'Clock In' },
+            { key: 'checkOut', label: 'Clock Out', render: r => r.checkOut || '<span class="text-2">—</span>' },
+            { key: 'status', label: 'Status', render: r => reportStatusBadge(r.status) },
+            { key: 'earlyMin', label: 'Pulang Awal', render: r => r.earlyMin > 0 ? `<span class="text-2">${r.earlyMin}m</span>` : '<span class="text-2">—</span>' }
+          ] : [
+            { key: 'department', label: 'Departemen', sortable: true },
+            { key: 'employee', label: 'Karyawan', sortable: true },
+            { key: 'date', label: 'Tanggal', sortable: true, render: r => fmtDate(r.date) },
+            { key: 'status', label: 'Status', render: r => reportStatusBadge(r.status) },
+            { key: 'earlyMin', label: 'Pulang Awal', render: r => r.earlyMin > 0 ? `<span class="text-2">${r.earlyMin}m</span>` : '<span class="text-2">—</span>' }
+          ], data: summaryRows, searchKeys: isEmployee ? ['shift', 'status'] : ['department', 'employee']
+        });
+      }).catch(err => Toast.show('error', err.message));
+      $('#btn-export-report').onclick = () => {
+        if (!summaryRows.length) { Toast.show('warning', 'Belum ada data periode ini untuk diexport.'); return; }
+        const btn = $('#btn-export-report');
+        const restore = setBtnLoading(btn, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Mengekspor...</span>');
+        const headers = isEmployee ? ['Tanggal', 'Shift', 'Clock In', 'Clock Out', 'Status', 'Pulang Awal (m)'] : ['Departemen', 'Karyawan', 'Tanggal', 'Status', 'Pulang Awal (m)'];
+        const rows = summaryRows.map(r => isEmployee ? [r.date, r.shift, r.checkIn, r.checkOut || '', r.status, r.earlyMin > 0 ? r.earlyMin : ''] : [r.department, r.employee, r.date, r.status, r.earlyMin > 0 ? r.earlyMin : '']);
+        exportToExcel('Attendance_Summary_' + curPeriod + '.xlsx', headers, rows)
+          .then(() => Toast.show('success', 'Report diexport ke Excel.'))
+          .catch(err => Toast.show('error', err.message)).finally(() => restore());
+      };
+      $$('[data-report]', main).forEach(c => c.onclick = () => openReportModal(reports.find(r => r.key === c.dataset.report)));
+    }
+
+
+    /* =========================================================
+       PAGE: ANALYTICS
+       ========================================================= */
+    function renderAnalytics(main) {
+      const now = new Date();
+      const curPeriod = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+      main.innerHTML = `
+    <div class="page-head">
+      <div><h1>Attendance Analytics</h1><div class="sub">Tren keterlambatan &amp; ketidakhadiran per karyawan dan departemen</div></div>
+      <div class="page-head-actions"><input class="input" type="month" id="an-period" value="${curPeriod}" style="max-width:190px;"></div>
+    </div>
+    <div id="an-stats" class="grid grid-5" style="margin-bottom:var(--sp-7);"><div class="section-loader"><div class="spinner"></div></div></div>
+    <div class="grid grid-2" style="margin-bottom:var(--sp-7);">
+      <div class="card"><div class="card-head"><h3>${ic('chart')} Tren Mingguan</h3></div><div class="card-body" id="an-chart"></div></div>
+      <div class="card"><div class="card-head"><h3>${ic('building')} Ringkasan Departemen</h3></div><div class="card-body" id="an-dept"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>${ic('employee')} Detail Karyawan</h3><button class="btn btn-outline btn-sm" id="btn-export-an">${ic('export')}<span>Export Excel</span></button></div>
+      <div class="card-body"><div id="an-table"></div></div>
+    </div>`;
+      let current = null;
+      function load(p) {
+        const statsEl = $('#an-stats');
+        statsEl.innerHTML = '<div class="section-loader"><div class="spinner"></div></div>';
+        $('#an-chart').innerHTML = '<div class="section-loader"><div class="spinner"></div></div>';
+        $('#an-dept').innerHTML = '';
+        $('#an-table').innerHTML = '';
+        AnalyticsService.get(p).then(res => {
+          current = res;
+          const s = res.summary || {};
+          statsEl.innerHTML = reportStatBoxes([
+            { label: 'Karyawan (ada record)', value: s.employees },
+            { label: 'Total Record', value: s.records },
+            { label: 'Total Jam Kerja', value: (s.totalHoursHr !== undefined && s.totalHoursHr !== '') ? s.totalHoursHr + ' jam' : '0 jam', color: 'var(--c-info)' },
+            { label: 'Terlambat', value: s.late, color: 'var(--c-warning)' },
+            { label: 'Tingkat Keterlambatan', value: s.lateRate + '%', color: s.lateRate > 20 ? 'var(--c-danger)' : 'var(--c-warning)' }
+          ]);
+          renderWeeklyChart(res.weekly || []);
+          renderDeptTable(res.byDepartment || []);
+          DataTable($('#an-table'), {
+            columns: [
+              { key: 'employeeName', label: 'Karyawan', sortable: true },
+              { key: 'department', label: 'Departemen', sortable: true },
+              { key: 'records', label: 'Record', render: r => `<span class="mono">${r.records}</span>` },
+              { key: 'onTime', label: 'On Time', render: r => `<span class="mono">${r.onTime}</span>` },
+              { key: 'late', label: 'Terlambat', render: r => `<span class="mono">${r.late}</span>` },
+              { key: 'incomplete', label: 'Tdk Lengkap', render: r => `<span class="mono">${r.incomplete}</span>` },
+              { key: 'lateMinTotal', label: 'Total Menit Telat', render: r => r.lateMinTotal > 0 ? `<span class="mono" style="color:var(--c-warning);">${r.lateMinTotal}m</span>` : '<span class="text-2">—</span>' },
+              { key: 'avgCheckIn', label: 'Rata2 Clock-in', render: r => r.avgCheckIn || '<span class="text-2">—</span>' },
+              { key: 'totalHoursHr', label: 'Total Jam', render: r => {
+                const act = (r.totalHoursHr !== undefined && r.totalHoursHr !== '') ? r.totalHoursHr : 0;
+                const tgt = (r.targetHoursHr !== undefined && r.targetHoursHr !== '') ? r.targetHoursHr : 0;
+                const color = tgt > 0 && act < tgt ? 'var(--c-warning)' : 'var(--c-info)';
+                return `<span class="mono" style="color:${color};">${act} jam${tgt > 0 ? ` / ${tgt} jam` : ''}</span>`;
+              } },
+              { key: 'avgDurationHr', label: 'Rata2 Durasi (jam)', render: r => r.avgDurationHr || '<span class="text-2">—</span>' }
+            ], data: res.byEmployee || [], searchKeys: ['employeeName', 'department'], emptyText: 'Tidak ada data absensi untuk periode ini.'
+          });
+        }).catch(err => {
+          statsEl.innerHTML = `<div class="dt-empty">${ic('warning')}<div>${escapeHtml(err.message)}</div></div>`;
+          $('#an-chart').innerHTML = ''; $('#an-dept').innerHTML = ''; $('#an-table').innerHTML = '';
+        });
+      }
+      function renderWeeklyChart(weeks) {
+        const el = $('#an-chart');
+        if (!weeks.length) { el.innerHTML = '<div class="dt-empty">Tidak ada data untuk periode ini.</div>'; return; }
+        const max = Math.max.apply(null, weeks.map(w => w.records)) || 1;
+        const maxHrs = Math.max.apply(null, weeks.map(w => (w.hours || 0))) || 1;
+        const targetH = 56;
+        const targetPct = Math.max(2, Math.round(targetH / maxHrs * 100));
+        el.innerHTML = `<div style="display:flex;align-items:flex-end;gap:var(--sp-4);height:150px;padding-top:var(--sp-3);">
+          ${weeks.map(w => `
+          <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;">
+            <div style="width:100%;display:flex;justify-content:center;gap:3px;align-items:flex-end;height:120px;">
+              <div style="width:26%;background:var(--c-success);height:${Math.max(2, Math.round(w.onTime / max * 100))}%;border-radius:3px 3px 0 0;" title="On Time ${w.onTime}"></div>
+              <div style="width:26%;background:var(--c-warning);height:${Math.max(2, Math.round(w.late / max * 100))}%;border-radius:3px 3px 0 0;" title="Terlambat ${w.late}"></div>
+              <div style="width:26%;background:var(--c-danger);height:${Math.max(2, Math.round(w.incomplete / max * 100))}%;border-radius:3px 3px 0 0;" title="Tidak lengkap ${w.incomplete}"></div>
+            </div>
+            <div class="text-2" style="font-size:11px;">Minggu ${w.week}</div>
+            <div class="text-2" style="font-size:10px;">${w.records} rec</div>
+          </div>`).join('')}
+        </div>
+        <div style="display:flex;gap:var(--sp-5);margin-top:var(--sp-3);font-size:11px;">
+          <span style="display:inline-flex;align-items:center;gap:5px;"><i style="width:10px;height:10px;border-radius:2px;background:var(--c-success);display:inline-block;"></i>On Time</span>
+          <span style="display:inline-flex;align-items:center;gap:5px;"><i style="width:10px;height:10px;border-radius:2px;background:var(--c-warning);display:inline-block;"></i>Terlambat</span>
+          <span style="display:inline-flex;align-items:center;gap:5px;"><i style="width:10px;height:10px;border-radius:2px;background:var(--c-danger);display:inline-block;"></i>Tidak Lengkap</span>
+        </div>
+        <div style="height:22px;"></div>
+        <div style="display:flex;align-items:flex-end;gap:var(--sp-4);height:130px;padding-top:var(--sp-3);position:relative;">
+          <div style="position:absolute;left:0;right:0;bottom:36px;border-top:2px dashed var(--c-info);opacity:.8;" title="Acuan 56 jam/minggu"></div>
+          <div style="position:absolute;right:2px;bottom:38px;font-size:10px;color:var(--c-info);background:var(--c-surface);padding:0 4px;line-height:1;">56 jam</div>
+          ${weeks.map(w => `
+          <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;">
+            <div style="width:60%;background:var(--c-info);height:${Math.max(2, Math.round((w.hours || 0) / maxHrs * 100))}%;border-radius:3px 3px 0 0;" title="${(w.hours || 0)} jam"></div>
+            <div class="text-2" style="font-size:10px;">${(w.hours || 0)} jam</div>
+          </div>`).join('')}
+        </div>
+        <div class="text-2" style="font-size:10px;margin-top:4px;text-align:center;">Total Jam Kerja per Minggu (garis putus-putus = acuan 56 jam: 8 jam &times; 7 hari)</div>`;
+      }
+      function renderDeptTable(depts) {
+        const el = $('#an-dept');
+        if (!depts.length) { el.innerHTML = '<div class="dt-empty">Tidak ada data untuk periode ini.</div>'; return; }
+        el.innerHTML = `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12.5px;">
+        <thead><tr style="text-align:left;color:var(--text-2);"><th style="padding:8px 6px;border-bottom:1px solid var(--border);">Departemen</th><th style="padding:8px 6px;border-bottom:1px solid var(--border);">Karyawan</th><th style="padding:8px 6px;border-bottom:1px solid var(--border);">Record</th><th style="padding:8px 6px;border-bottom:1px solid var(--border);">Total Jam</th><th style="padding:8px 6px;border-bottom:1px solid var(--border);">Terlambat</th><th style="padding:8px 6px;border-bottom:1px solid var(--border);">Tdk Lengkap</th></tr></thead>
+        <tbody>${depts.map(d => `<tr style="border-bottom:1px solid var(--border);"><td style="padding:8px 6px;">${escapeHtml(d.department)}</td><td class="mono" style="padding:8px 6px;">${d.employees}</td><td class="mono" style="padding:8px 6px;">${d.records}</td><td class="mono" style="padding:8px 6px;color:var(--c-info);">${(d.hours !== undefined && d.hours !== '') ? d.hours + ' jam' : '—'}</td><td class="mono" style="padding:8px 6px;${d.late > 0 ? 'color:var(--c-warning);font-weight:600;' : ''}">${d.late}</td><td class="mono" style="padding:8px 6px;${d.incomplete > 0 ? 'color:var(--c-danger);font-weight:600;' : ''}">${d.incomplete}</td></tr>`).join('')}</tbody></table></div>`;
+      }
+      $('#an-period').onchange = e => load(e.target.value);
+      $('#btn-export-an').onclick = () => {
+        if (!current || !current.byEmployee || !current.byEmployee.length) { Toast.show('warning', 'Belum ada data untuk diexport.'); return; }
+        const btn = $('#btn-export-an');
+        const restore = setBtnLoading(btn, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Mengekspor...</span>');
+        const headers = ['Karyawan', 'Departemen', 'Record', 'On Time', 'Terlambat', 'Tidak Lengkap', 'Total Menit Telat', 'Rata2 Clock-in', 'Total Jam (jam)', 'Target Jam (jam)', 'Rata2 Durasi (jam)'];
+        const rows = current.byEmployee.map(r => [r.employeeName, r.department, r.records, r.onTime, r.late, r.incomplete, r.lateMinTotal, r.avgCheckIn, r.totalHoursHr, r.targetHoursHr, r.avgDurationHr]);
+        exportToExcel('Attendance_Analytics_' + $('#an-period').value + '.xlsx', headers, rows)
+          .then(() => Toast.show('success', 'Analytics diexport ke Excel.'))
+          .catch(err => Toast.show('error', err.message)).finally(() => restore());
+      };
+      load(curPeriod);
+    }
+  </script>

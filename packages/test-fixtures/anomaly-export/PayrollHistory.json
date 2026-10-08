@@ -1,0 +1,29 @@
+[
+  {
+    "PayrollID": "PR-00000001",
+    "Period": "2026-08",
+    "ImportedBy": "Payroll Synthetic",
+    "ImportedAt": "2026-08-31T02:00:00.000Z",
+    "EmployeeCount": 3,
+    "TotalAmount": 10380000,
+    "Status": "Published"
+  },
+  {
+    "PayrollID": "PR-00000002",
+    "Period": "2026-09",
+    "ImportedBy": "Payroll Synthetic",
+    "ImportedAt": "2026-09-30T02:00:00.000Z",
+    "EmployeeCount": 3,
+    "TotalAmount": 10921499.5,
+    "Status": "Published"
+  },
+  {
+    "PayrollID": "PR-00000003",
+    "Period": "2026-07",
+    "ImportedBy": "Payroll Synthetic",
+    "ImportedAt": "2026-07-31T02:00:00.000Z",
+    "EmployeeCount": 3,
+    "TotalAmount": 9999999,
+    "Status": "Published"
+  }
+]

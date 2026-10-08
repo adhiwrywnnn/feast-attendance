@@ -1,0 +1,108 @@
+# ============================================================
+#  Feast API Worker — PRODUCTION configuration TEMPLATE
+# ============================================================
+#  TEMPLATE ONLY — INERT BY DESIGN. NOT DEPLOYABLE.
+#
+#  Every binding id is a placeholder, and the `routes` block that would
+#  take production traffic is COMMENTED OUT. Deploying this file as-is
+#  would fail rather than shift traffic, which is the intended state
+#  until the cutover is explicitly approved.
+#
+#  Production traffic continues to be served by the existing
+#  Cloudflare Pages project through functions/api/rpc.js, which this
+#  migration does not modify.
+#
+#  To use it, after cutover approval only:
+#    cp wrangler.production.toml.example wrangler.production.toml
+#    # replace every REPLACE_ME value with the real resource id
+#    # the real file is git-ignored and must never be committed
+# ============================================================
+
+name = "feast-api-production"
+main = "src/index/worker.mjs"
+compatibility_date = "2026-09-14"
+
+[observability]
+enabled = true
+
+[vars]
+ENVIRONMENT = "production"
+LOG_LEVEL = "info"
+BUSINESS_TIMEZONE = "Asia/Makassar"
+MAX_RPC_BODY_BYTES = "6291456"
+ALLOW_PRECISE_GPS = "REPLACE_ME_SET_TRUE_OR_FALSE_AFTER_GPS_POLICY_DECISION"
+
+# ---------------------------------------------------------------------
+# D1 production — NOT created by this repository's automation.
+# ---------------------------------------------------------------------
+[[d1_databases]]
+binding = "DB"
+database_name = "feast_api_production"
+database_id = "REPLACE_ME_D1_PRODUCTION_DATABASE_ID"
+migrations_dir = "migrations"
+
+# ---------------------------------------------------------------------
+# R2 production — private bucket. There is intentionally NO public
+# development URL, no r2.dev subdomain and no custom domain on the
+# bucket: every read must go through an authorized Worker request.
+# ---------------------------------------------------------------------
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "feast-files-production"
+# No preview_bucket_name in production: a preview URL is a public bucket.
+
+# ---------------------------------------------------------------------
+# Queues production
+# ---------------------------------------------------------------------
+[[queues.producers]]
+binding = "JOBS"
+queue = "feast-jobs-production"
+
+[[queues.consumers]]
+queue = "feast-jobs-production"
+max_batch_size = 25
+max_batch_timeout = 5
+max_retries = 5
+dead_letter_queue = "feast-jobs-production-dlq"
+
+[[queues.producers]]
+binding = "JOBS_DLQ"
+queue = "feast-jobs-production-dlq"
+
+# ---------------------------------------------------------------------
+# KV production (cache only — never a source of business truth)
+# ---------------------------------------------------------------------
+[[kv_namespaces]]
+binding = "CACHE"
+id = "REPLACE_ME_KV_PRODUCTION_NAMESPACE_ID"
+
+[triggers]
+crons = ["*/15 * * * *", "7 3 * * *"]
+
+# ---------------------------------------------------------------------
+# PRODUCTION ROUTING — intentionally disabled.
+#
+#  Enabling the route below is the cutover switch and requires:
+#   1. approved go/no-go from the business owner
+#   2. a passing rehearsal reconciliation on staging
+#   3. smoke tests for all four roles
+#
+#  Rollback before the first D1 write is a single change: remove this
+#  route, which returns /api/* to the Pages bridge.
+# ---------------------------------------------------------------------
+# [[routes]]
+# pattern = "REPLACE_ME_PRODUCTION_DOMAIN/api/*"
+# custom_domain = false
+
+# ---------------------------------------------------------------------
+# Secrets (names only, no values):
+#   (D1 sessions use opaque random cookies; there is no signed claim cookie.)
+#   VAPID_PRIVATE_JWK      — production Web Push private key
+#   VAPID_MAILTO
+#   IMPORT_SIGNING_KEY
+#
+#  Legacy GAS secrets (GAS_EXEC_URL, EDGE_AUTH_SECRET, PUSH_SHARED_SECRET)
+#  are NOT carried into this Worker. They are revoked only in Phase 8,
+#  after acceptance, and removing them earlier would break the still-live
+#  Pages bridge.
+# ---------------------------------------------------------------------

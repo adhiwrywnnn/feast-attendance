@@ -1,0 +1,20 @@
+[
+  {
+    "PositionID": "POSDapur0",
+    "Name": "Chef",
+    "Department": "Dapur",
+    "Active": true
+  },
+  {
+    "PositionID": "POSLayanan0",
+    "Name": "Kasir",
+    "Department": "Layanan",
+    "Active": true
+  },
+  {
+    "PositionID": "POSAdministrasi0",
+    "Name": "Staf Administrasi",
+    "Department": "Administrasi",
+    "Active": true
+  }
+]

@@ -1,0 +1,22 @@
+# ============================================================
+#  Cloudflare Pages — TEMPLATE. Copy to wrangler.toml and fill in.
+# ============================================================
+#  wrangler.toml itself is git-ignored: it carries a real Cloudflare
+#  namespace id, and AGENTS.md forbids committing resource ids.
+#
+#  After a fresh clone:
+#    cp wrangler.toml.example wrangler.toml
+#    # then paste the real AUTH_KV id from `wrangler kv namespace list`
+#
+#  Deploy (production):
+#    npx wrangler pages deploy dist --project-name feast-attendance --branch main
+# ============================================================
+
+name = "feast-attendance"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-09-14"
+
+[[kv_namespaces]]
+binding = "AUTH_KV"
+# Replace with the real namespace id. 32 lowercase hex characters.
+id = "REPLACE_WITH_REAL_KV_NAMESPACE_ID"

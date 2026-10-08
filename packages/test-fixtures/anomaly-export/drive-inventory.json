@@ -1,0 +1,66 @@
+[
+  {
+    "legacy_drive_id": "DRIVE-SYNTHETIC-SELFIE-0001",
+    "purpose": "attendance_checkin",
+    "content_type": "image/jpeg",
+    "byte_size": 214118,
+    "checksum_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "original_name": "checkin_emp-a1b2c3d4_2026-09-28.jpeg"
+  },
+  {
+    "legacy_drive_id": "DRIVE-SYNTHETIC-SELFIE-0002",
+    "purpose": "attendance_checkout",
+    "content_type": "image/jpeg",
+    "byte_size": 198004,
+    "checksum_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+    "original_name": "checkout_emp-a1b2c3d4_2026-09-28.jpeg"
+  },
+  {
+    "legacy_drive_id": "DRIVE-SYNTHETIC-SELFIE-0003",
+    "purpose": "attendance_checkin",
+    "content_type": "image/jpeg",
+    "byte_size": 221774,
+    "checksum_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+    "original_name": "checkin_emp-a1b2c3d4_2026-10-03.jpeg"
+  },
+  {
+    "legacy_drive_id": "DRIVE-SYNTHETIC-SELFIE-0004",
+    "purpose": "attendance_checkout",
+    "content_type": "image/jpeg",
+    "byte_size": 205661,
+    "checksum_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+    "original_name": "checkout_emp-a1b2c3d4_2026-10-03.jpeg"
+  },
+  {
+    "legacy_drive_id": "DRIVE-SYNTHETIC-MEDICAL-0001",
+    "purpose": "medical",
+    "content_type": "application/pdf",
+    "byte_size": 88400,
+    "checksum_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+    "original_name": "sickleave-F-0000AAAA.pdf"
+  },
+  {
+    "legacy_drive_id": "DRIVE-SYNTHETIC-LOGO-0001",
+    "purpose": "payroll_asset",
+    "content_type": "image/png",
+    "byte_size": 12004,
+    "checksum_sha256": "6666666666666666666666666666666666666666666666666666666666666666",
+    "original_name": "logo.png"
+  },
+  {
+    "legacy_drive_id": "DRIVE-SYNTHETIC-SIGNATURE-0001",
+    "purpose": "payroll_asset",
+    "content_type": "image/png",
+    "byte_size": 8112,
+    "checksum_sha256": "7777777777777777777777777777777777777777777777777777777777777777",
+    "original_name": "signature.png"
+  },
+  {
+    "legacy_drive_id": "DRIVE-SYNTHETIC-ORPHAN-9999",
+    "purpose": "profile",
+    "content_type": "image/png",
+    "byte_size": 1024,
+    "checksum_sha256": "9999999999999999999999999999999999999999999999999999999999999999",
+    "original_name": "orphan.png"
+  }
+]

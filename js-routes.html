@@ -1,0 +1,80 @@
+<script>
+    'use strict';
+    /* =========================================================
+       ROUTER
+       ========================================================= */
+    const ROUTES = {
+      dashboard: { label: 'Dashboard', icon: 'dashboard', render: renderDashboard },
+      announcement: { label: 'Pengumuman', icon: 'announcement', render: renderAnnouncements },
+      attendance: { label: 'Attendance', icon: 'attendance', render: renderAttendance },
+      employees: { label: 'Employee Directory', icon: 'employee', render: renderEmployees },
+      roster: { label: 'Shift Roster', icon: 'roster', render: renderRoster },
+      requests: { label: 'Requests', icon: 'requests', render: renderRequests },
+      approvals: { label: 'Approval Center', icon: 'approval', render: renderApprovals },
+      payroll: { label: 'Payroll', icon: 'payroll', render: renderPayroll },
+      reports: { label: 'Reports', icon: 'report', render: renderReports },
+      analytics: { label: 'Analytics', icon: 'chart', render: renderAnalytics },
+      administration: { label: 'Administration', icon: 'admin', render: renderAdministration },
+      'audit-log': { label: 'Audit Log', icon: 'audit', render: renderAuditLog },
+    };
+    const BOTTOM_NAV_ITEMS = ['dashboard', 'roster', 'attendance', 'requests', 'employees'];
+    const NAV_GROUPS = [
+      { label: 'Overview', items: ['dashboard', 'announcement'] },
+      { label: 'Operations', items: ['attendance', 'roster', 'requests', 'approvals'] },
+      { label: 'People & Pay', items: ['employees', 'payroll'] },
+      { label: 'Insights', items: ['reports', 'analytics'] },
+      { label: 'System', items: ['administration', 'audit-log'] },
+    ];
+
+    function navigate(route) {
+      if (!ROUTES[route]) route = 'dashboard';
+      if (!AppState.permissions || !AppState.permissions.includes(route)) { Toast.show('error', 'Anda tidak memiliki akses ke halaman ini.'); route = 'dashboard'; }
+      AppState.route = route;
+      location.hash = '#/' + route;
+      renderSidebar();
+      renderBottomNav();
+      renderBreadcrumb();
+      const main = $('#app-main');
+      main.innerHTML = '<div class="section-loader"><div class="spinner"></div></div>';
+      requestAnimationFrame(() => {
+        try {
+          ROUTES[route].render(main);
+        } catch (err) {
+          main.innerHTML = `<div class="dt-empty">${ic('warning')}<div>Terjadi kesalahan saat memuat halaman.</div></div>`;
+          Toast.show('error', err && err.message ? err.message : 'Terjadi kesalahan sistem.');
+        }
+      });
+      if (window.innerWidth <= 1023) $('#app-sidebar').classList.remove('open');
+    }
+    window.addEventListener('hashchange', () => {
+      const r = location.hash.replace('#/', '') || 'dashboard';
+      if (r !== AppState.route) navigate(r);
+    });
+
+    function renderBreadcrumb() {
+      $('#breadcrumb').innerHTML = `<span>Feast</span>${ic('chevronRight')}<span class="cur">${ROUTES[AppState.route].label}</span>`;
+    }
+    function renderSidebar() {
+      const sidebar = $('#app-sidebar');
+      sidebar.innerHTML = NAV_GROUPS.map(group => {
+        const visible = group.items.filter(k => AppState.permissions.includes(k));
+        if (!visible.length) return '';
+        return `<div class="nav-section-label">${group.label}</div>` + visible.map(key => {
+          const r = ROUTES[key];
+          let badge = null;
+          if (key === 'approvals') badge = PENDING_COUNT || null;
+          else if (key === 'announcement') badge = ANNOUNCEMENT_UNREAD || null;
+          return `<div class="nav-item ${AppState.route === key ? 'active' : ''}" data-route="${key}">${ic(r.icon)}<span>${r.label}</span>${badge ? `<span class="badge-count">${badge}</span>` : ''}</div>`;
+        }).join('');
+      }).join('');
+      $$('.nav-item', sidebar).forEach(el => el.onclick = () => navigate(el.dataset.route));
+    }
+    function renderBottomNav() {
+      const nav = $('#bottom-nav');
+      nav.innerHTML = BOTTOM_NAV_ITEMS.filter(k => AppState.permissions.includes(k)).map(key => {
+        const r = ROUTES[key];
+        return `<div class="bn-item ${AppState.route === key ? 'active' : ''}" data-route="${key}">${ic(r.icon)}<span>${r.label.split(' ')[0]}</span></div>`;
+      }).join('');
+      $$('.bn-item', nav).forEach(el => el.onclick = () => navigate(el.dataset.route));
+    }
+  </script>

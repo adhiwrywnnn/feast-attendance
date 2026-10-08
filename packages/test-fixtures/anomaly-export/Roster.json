@@ -1,0 +1,30 @@
+{
+  "format": "feast-roster-grid/v1",
+  "rows": [
+    {
+      "row": 3,
+      "name": "Karyawan Satu",
+      "employee_id": "EMP-A1B2C3D4",
+      "cells": {
+        "2026-09-28": "M1",
+        "2026-09-29": "UPL"
+      }
+    },
+    {
+      "row": 4,
+      "name": "Karyawan Satu",
+      "employee_id": " emp-a1b2c3d4 ",
+      "cells": {
+        "2026-09-30": "M2"
+      }
+    },
+    {
+      "row": 5,
+      "name": "Karyawan Dua",
+      "employee_id": "EMP-B2C3D4E5",
+      "cells": {
+        "2026-09-28": "M2"
+      }
+    }
+  ]
+}

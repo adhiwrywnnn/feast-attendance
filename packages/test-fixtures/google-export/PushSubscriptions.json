@@ -1,0 +1,20 @@
+[
+  {
+    "EmployeeID": "EMP-A1B2C3D4",
+    "Username": "satu",
+    "Endpoint": "https://fcm.googleapis.com/fcm/send/SYNTHETIC0000000001",
+    "KeysP256dh": "synthetic-p256dh-key-0001",
+    "KeysAuth": "synthetic-auth-key-0001",
+    "CreatedAt": "2026-03-01T04:00:00.000Z",
+    "LastUsedAt": "2026-09-30T02:00:00.000Z"
+  },
+  {
+    "EmployeeID": "EMP-B2C3D4E5",
+    "Username": "dua",
+    "Endpoint": "https://fcm.googleapis.com/fcm/send/SYNTHETIC0000000002",
+    "KeysP256dh": "synthetic-p256dh-key-0002",
+    "KeysAuth": "synthetic-auth-key-0002",
+    "CreatedAt": "2026-04-11T04:00:00.000Z",
+    "LastUsedAt": "2026-09-29T02:00:00.000Z"
+  }
+]

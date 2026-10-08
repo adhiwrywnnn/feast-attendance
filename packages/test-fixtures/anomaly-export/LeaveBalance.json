@@ -1,0 +1,30 @@
+[
+  {
+    "EmployeeID": "EMP-A1B2C3D4",
+    "Year": 2026,
+    "Quota": 12,
+    "Used": 2,
+    "Adjusted": 0
+  },
+  {
+    "EmployeeID": "EMP-B2C3D4E5",
+    "Year": 2026,
+    "Quota": 12,
+    "Used": 0,
+    "Adjusted": 1
+  },
+  {
+    "EmployeeID": "EMP-C3D4E5F6",
+    "Year": 2026,
+    "Quota": 12,
+    "Used": 0,
+    "Adjusted": 0
+  },
+  {
+    "EmployeeID": "EMP-A1B2C3D4",
+    "Year": 2026,
+    "Quota": 12,
+    "Used": 5,
+    "Adjusted": 0
+  }
+]

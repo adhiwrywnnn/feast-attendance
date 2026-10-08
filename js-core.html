@@ -1,0 +1,602 @@
+<script>
+    'use strict';
+    'use strict';
+    /* =========================================================
+       ICON LIBRARY (Feast Icon System — 24x24, 2px stroke)
+       ========================================================= */
+    const ICONS = {
+      dashboard: '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="12" width="8" height="9" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/>',
+      attendance: '<rect x="3" y="4" width="18" height="17" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><path d="M8 13l2.5 2.5L16 10"/>',
+      employee: '<circle cx="9" cy="8" r="3.2"/><path d="M2.5 20c1-4 3.6-6 6.5-6s5.5 2 6.5 6"/><circle cx="17.5" cy="8.5" r="2.4"/><path d="M15.5 14.3c2.4.4 4 2.1 4.8 5.7"/>',
+      roster: '<rect x="3" y="4" width="18" height="17" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="4" x2="8" y2="2.4"/><line x1="16" y1="4" x2="16" y2="2.4"/><line x1="7" y1="14" x2="7" y2="14.01"/><line x1="12" y1="14" x2="12" y2="14.01"/><line x1="17" y1="14" x2="17" y2="14.01"/><line x1="7" y1="17.5" x2="7" y2="17.51"/><line x1="12" y1="17.5" x2="12" y2="17.51"/>',
+      requests: '<path d="M8 3h8l4 4v14H4V3z" transform="translate(0)"/><path d="M6 3h9l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/><line x1="8.5" y1="13" x2="15.5" y2="13"/><line x1="8.5" y1="16.5" x2="13" y2="16.5"/>',
+      approval: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.4 2.4L16 9.5"/>',
+      payroll: '<rect x="2.5" y="6" width="19" height="13" rx="2"/><circle cx="12" cy="12.5" r="3"/><line x1="6" y1="9.5" x2="6" y2="9.51"/><line x1="18" y1="15.5" x2="18" y2="15.51"/>',
+      payslip: '<path d="M6 3h9l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/><line x1="8.5" y1="13" x2="15.5" y2="13"/><line x1="8.5" y1="16.5" x2="15.5" y2="16.5"/>',
+      report: '<line x1="6" y1="20" x2="6" y2="11"/><line x1="12" y1="20" x2="12" y2="6"/><line x1="18" y1="20" x2="18" y2="14"/><line x1="3" y1="20" x2="21" y2="20"/>',
+      chart: '<line x1="4" y1="20" x2="20" y2="20"/><rect x="5" y="14" width="3.2" height="6" rx="0.6"/><rect x="10.4" y="8" width="3.2" height="12" rx="0.6"/><rect x="15.8" y="11" width="3.2" height="9" rx="0.6"/>',
+      admin: '<path d="M12 2l7 3v6c0 5-3 8.5-7 11-4-2.5-7-6-7-11V5z"/><path d="M9 12l2 2 4-4.5"/>',
+      audit: '<circle cx="11" cy="11" r="7"/><line x1="16.2" y1="16.2" x2="21" y2="21"/><line x1="11" y1="8" x2="11" y2="11.5"/><line x1="11" y1="14" x2="11" y2="14.01"/>',
+      search: '<circle cx="11" cy="11" r="7"/><line x1="16.2" y1="16.2" x2="21" y2="21"/>',
+      filter: '<line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/>',
+      export: '<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+      import: '<path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+      download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>',
+      print: '<polyline points="6 9 6 3 18 3 18 9"/><rect x="6" y="14" width="12" height="7"/><path d="M6 14H4a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2"/>',
+      delete: '<polyline points="4 7 20 7"/><path d="M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 7V4h6v3"/>',
+      edit: '<path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><line x1="13.5" y1="6.5" x2="17.5" y2="10.5"/>',
+      save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v6h8V4"/><path d="M8 20v-6h8v6"/>',
+      close: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+      warning: '<path d="M12 3l10 18H2z"/><line x1="12" y1="9.5" x2="12" y2="14"/><line x1="12" y1="17" x2="12" y2="17.01"/>',
+      success: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.4 2.4L16 9.5"/>',
+      error: '<circle cx="12" cy="12" r="9"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/>',
+      info: '<circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="12" y1="8" x2="12" y2="8.01"/>',
+      logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+      gps: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+      clock: '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>',
+      chevronDown: '<polyline points="6 9 12 15 18 9"/>',
+      chevronRight: '<polyline points="9 6 15 12 9 18"/>',
+      plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+      checkin: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/>',
+      camera: '<path d="M4 7h3l1.5-2h7L17 7h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="13.5" r="3.5"/>',
+      checkout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+      building: '<rect x="4" y="3" width="16" height="18" rx="1"/><line x1="8" y1="7" x2="8" y2="7.01"/><line x1="12" y1="7" x2="12" y2="7.01"/><line x1="16" y1="7" x2="16" y2="7.01"/><line x1="8" y1="11" x2="8" y2="11.01"/><line x1="12" y1="11" x2="12" y2="11.01"/><line x1="16" y1="11" x2="16" y2="11.01"/><line x1="8" y1="15" x2="8" y2="15.01"/><line x1="12" y1="15" x2="12" y2="15.01"/><line x1="16" y1="15" x2="16" y2="15.01"/>',
+      tag: '<path d="M12 2h7a2 2 0 0 1 2 2v7L11 21l-9-9L12 2z"/><line x1="17" y1="7" x2="17.01" y2="7"/>',
+      settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>',
+      menuDots: '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>',
+      moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+      sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+      announcement: '<path d="M3 10a1 1 0 0 1 1-1h3l11-4.5v15L7 15H4a1 1 0 0 1-1-1zm5 5v3.5a1.5 1.5 0 0 0 3 0v-1.9M21 9q1.5 1.2 1.5 3c0 1.8-.5 2.2-1.5 3"/>'
+    };
+    function ic(name, cls) { return '<svg class="icon ' + (cls || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (ICONS[name] || '') + '</svg>'; }
+
+    /* =========================================================
+       UTILITIES
+       ========================================================= */
+    const $ = (s, el) => (el || document).querySelector(s);
+    const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+    const delay = (ms) => new Promise(r => setTimeout(r, ms));
+    const uid = (p) => p + '-' + Math.random().toString(36).slice(2, 8);
+    const escapeHtml = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    function fmtDate(d) { const dt = (d instanceof Date) ? d : new Date(d); return dt.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }); }
+    function fmtDateTime(d) { const dt = (d instanceof Date) ? d : new Date(d); return dt.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }) + ' · ' + dt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }); }
+    function fmtCurrency(n) { return 'Rp ' + Number(n).toLocaleString('id-ID'); }
+    function fmtClock(d) { const p = n => String(n).padStart(2, '0'); return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); }
+    function initials(name) { return name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase(); }
+
+    /* =========================================================
+       EVENT BUS
+       ========================================================= */
+    const EventBus = (() => {
+      const listeners = {};
+      return {
+        on(evt, fn) { (listeners[evt] = listeners[evt] || []).push(fn); return () => listeners[evt] = listeners[evt].filter(f => f !== fn); },
+        emit(evt, payload) { (listeners[evt] || []).forEach(fn => fn(payload)); }
+      };
+    })();
+
+    /* =========================================================
+       TOAST
+       ========================================================= */
+    const Toast = {
+      show(type, msg, opts) {
+        opts = opts || {};
+        const root = $('#toast-root');
+        const el = document.createElement('div');
+        el.className = 'toast ' + type;
+        const iconName = { success: 'success', warning: 'warning', error: 'error', info: 'info' }[type] || 'info';
+        el.innerHTML = ic(iconName) + '<div class="msg">' + escapeHtml(msg) + '</div><div class="close">' + ic('close') + '</div>';
+        el.querySelector('.close').onclick = () => el.remove();
+        root.appendChild(el);
+        if (root.children.length > 5) root.firstChild.remove();
+        setTimeout(() => el.remove(), 10000);
+      }
+    };
+
+    /* =========================================================
+       MODAL
+       ========================================================= */
+    function setBtnLoading(btn, loading, loadingHtml) {
+      if (!btn) return () => {};
+      if (btn.dataset.origHtml === undefined) btn.dataset.origHtml = btn.innerHTML;
+      btn.disabled = !!loading;
+      if (loading) btn.innerHTML = loadingHtml || '<div class="spinner"></div><span>Mengirim...</span>';
+      else { try { btn.innerHTML = btn.dataset.origHtml; } catch (e) {} }
+      return () => { try { btn.disabled = false; btn.innerHTML = btn.dataset.origHtml; } catch (e) {} };
+    }
+    const Modal = {
+      open({ title, bodyHtml, size, actions, danger }) {
+        const backdrop = $('#modal-backdrop'), box = $('#modal-box');
+        box.className = 'modal ' + (size || '');
+        $('#modal-title').textContent = title || '';
+        $('#modal-body').innerHTML = (danger ? '<div class="modal-danger-icon">' + ic('warning') + '</div>' : '') + (bodyHtml || '');
+        const foot = $('#modal-foot'); foot.innerHTML = '';
+        (actions || [{ label: 'Tutup', cls: 'btn-outline', close: true }]).forEach(a => {
+          const b = document.createElement('button');
+          b.className = 'btn ' + (a.cls || 'btn-outline') + ' ' + (a.sm ? 'btn-sm' : '');
+          b.textContent = a.label;
+          b.onclick = () => { if (a.onClick) a.onClick(b); if (a.close !== false) Modal.close(); };
+          foot.appendChild(b);
+        });
+        backdrop.classList.add('show');
+      },
+      close() { $('#modal-backdrop').classList.remove('show'); },
+      confirm({ title, message, confirmLabel, danger, onConfirm }) {
+        Modal.open({
+          title, bodyHtml: '<p>' + escapeHtml(message) + '</p>', danger,
+          actions: [
+            { label: 'Batal', cls: 'btn-outline' },
+            { label: confirmLabel || 'Konfirmasi', cls: danger ? 'btn-danger' : 'btn-primary', onClick: onConfirm }
+          ]
+        });
+      }
+    };
+    $('#modal-close-x').onclick = Modal.close;
+    $('#modal-backdrop').addEventListener('click', e => { if (e.target.id === 'modal-backdrop') Modal.close(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') Modal.close(); });
+
+    /* =========================================================
+       BACKEND BRIDGE — dual-mode RPC
+       - Hosted on GAS (rollback):  google.script.run (sandbox iframe)
+       - Hosted on Cloudflare Pages (primary, Fase 2+): POST /api/rpc,
+         proxied to the GAS doPost JSON dispatcher.
+       Both paths resolve with the raw function result and reject with an
+       Error whose message preserves the backend's session-expiry text.
+       ========================================================= */
+    function gasCall(fnName, ...args) {
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        return gasCallGAS_(fnName, args);
+      }
+      return gasCallRpc_(fnName, args);
+    }
+    function gasCallGAS_(fnName, args) {
+      return new Promise((resolve, reject) => {
+        google.script.run
+          .withSuccessHandler(resolve)
+          .withFailureHandler(err => {
+            const message = err && err.message ? err.message : String(err);
+            if (fnName !== 'login' && isSessionExpiredMessage_(message)) forceReLogin_(message);
+            reject(new Error(message));
+          })[fnName](...args);
+      });
+    }
+    /* Functions safe to auto-retry on transient failures (HTTP 5xx / network).
+       Reads are always safe; checkIn/checkOut are guarded server-side
+       ("sudah check-in hari ini") so a retry can never double-apply.
+       Write functions NOT listed here are never retried at the client — the
+       Worker's own retry already covers the pre-execution 5xx case. */
+    const RETRYABLE_FNS = new Set([
+      'login', 'loginWithDashboard', 'logout', 'getDashboardData', 'getNotifications', 'getMyTodayShift',
+      'myAttendanceHistory', 'teamAttendanceHistory', 'getLocationConfig',
+      'listEmployees', 'getRoster', 'getTodayRosterMap', 'getRequestAttachment', 'getAttendancePhoto', 'getProfilePhoto',
+       'listRequests', 'pendingApprovals', 'listPayrollHistory', 'myPayslips', 'downloadPayslipPdf', 'exportPayslipData', 'uploadPayslipAsset',
+      'listUsers', 'listDepartments', 'listPositions', 'listShifts', 'getSettings', 'listAuditLog',
+      'getLeaveBalances', 'reportData', 'attendanceAnalytics',
+      'listAnnouncements', 'listAdminAnnouncements', 'getAnnouncement',
+      'checkIn', 'checkOut', 'savePushSubscription', 'deletePushSubscription',
+      'sendTestPush', 'listPushSubscriptions', 'listPushTriggers'
+    ]);
+    const retryableRpc_ = (fnName) => RETRYABLE_FNS.has(fnName);
+    const delayRpc_ = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+    function gasCallRpc_(fnName, args, attempt) {
+      attempt = attempt || 0;
+      return fetch('/api/rpc', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fn: fnName, args: args })
+      })
+        .then(res => {
+          if (!res.ok) {
+            if (res.status >= 500 && retryableRpc_(fnName) && attempt < 2) {
+              return delayRpc_(150 * (attempt + 1)).then(() => gasCallRpc_(fnName, args, attempt + 1));
+            }
+            throw new Error('Layanan tidak tersedia (' + res.status + ').');
+          }
+          return res.json().catch(() => {
+            if (retryableRpc_(fnName) && attempt < 2) {
+              return delayRpc_(250 * (attempt + 1)).then(() => gasCallRpc_(fnName, args, attempt + 1));
+            }
+            throw new Error('Backend tidak tersedia. Periksa koneksi Anda.');
+          });
+        })
+        .then(data => {
+          if (!data || data.ok === false) {
+            const message = (data && data.error) || 'Terjadi kesalahan sistem.';
+            if (fnName !== 'login' && isSessionExpiredMessage_(message)) forceReLogin_(message);
+            throw new Error(message);
+          }
+          if (!('result' in data) || data.result === undefined) {
+            if (retryableRpc_(fnName) && attempt < 2) {
+              return delayRpc_(150 * (attempt + 1)).then(() => gasCallRpc_(fnName, args, attempt + 1));
+            }
+            throw new Error('Respons tidak valid dari server. Muat ulang halaman (Ctrl+Shift+R) lalu coba lagi.');
+          }
+          return data.result;
+        })
+        .catch(err => {
+          if (err && err.name === 'TypeError') {
+            if (retryableRpc_(fnName) && attempt < 2) {
+              return delayRpc_(150 * (attempt + 1)).then(() => gasCallRpc_(fnName, args, attempt + 1));
+            }
+            throw new Error('Backend tidak tersedia. Periksa koneksi Anda.');
+          }
+          throw err;
+        });
+    }
+    function authLogin_(username, password) {
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        return gasCall('login', username, password);
+      }
+      return authLoginRpc_(username, password, 0);
+    }
+    function authLoginRpc_(username, password, attempt) {
+      attempt = attempt || 0;
+      return fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      })
+        .then(res => {
+          if (!res.ok) {
+            if (res.status >= 500 && attempt < 2) {
+              return delayRpc_(150 * (attempt + 1)).then(() => authLoginRpc_(username, password, attempt + 1));
+            }
+            throw new Error('Layanan login tidak tersedia (' + res.status + ').');
+          }
+          return res.json().catch(() => {
+            if (attempt < 2) return delayRpc_(250 * (attempt + 1)).then(() => authLoginRpc_(username, password, attempt + 1));
+            throw new Error('Layanan login tidak tersedia. Periksa koneksi Anda.');
+          });
+        })
+        .then(data => {
+          if (!data || data.ok === false) throw new Error((data && data.error) || 'Login gagal.');
+          if (!('result' in data) || data.result === undefined) {
+            if (attempt < 2) return delayRpc_(150 * (attempt + 1)).then(() => authLoginRpc_(username, password, attempt + 1));
+            throw new Error('Respons login tidak valid. Muat ulang halaman lalu coba lagi.');
+          }
+          return data.result;
+        })
+        .catch(err => {
+          if (err && err.name === 'TypeError' && attempt < 2) {
+            return delayRpc_(150 * (attempt + 1)).then(() => authLoginRpc_(username, password, attempt + 1));
+          }
+          throw err;
+        });
+    }
+    function isSessionExpiredMessage_(message) {
+      return /Sesi tidak valid|Sesi kedaluwarsa/.test(message || '');
+    }
+    let sessionExpiryHandled_ = false;
+    function resetToLoginScreen_() {
+      AuthService.logout().catch(() => { });
+      AppState.setUser(null); AppState.token = null; GAS_TOKEN = null; AppState.route = 'dashboard';
+      EMPLOYEE_CACHE = []; EMP_BY_ID = {}; PENDING_COUNT = 0;
+      cacheBust();
+      $('#app-shell').classList.remove('show'); $('#login-screen').style.display = 'flex';
+      $('#login-form').reset(); location.hash = '';
+      const av = $('#user-avatar'); if (av) av.textContent = '—';
+    }
+    function forceReLogin_(message) {
+      if (sessionExpiryHandled_) return;
+      sessionExpiryHandled_ = true;
+      resetToLoginScreen_();
+      Toast.show('warning', message || 'Sesi berakhir, silakan login kembali.');
+      setTimeout(() => { sessionExpiryHandled_ = false; }, 1500);
+    }
+
+    const ROLE_LABEL = { Administrator: 'Administrator', Manager: 'Manager', Payroll: 'Payroll Admin', Employee: 'Employee' };
+    const OFF_SHIFT_CODES = ['OFF', 'EXOFF', 'DC', 'AL', 'UPL', 'PH'];
+    function isOffShiftCode(code) { return OFF_SHIFT_CODES.includes(String(code || '').toUpperCase()); }
+    function shiftClass(code) {
+      if (!code) return 'shift-OFF';
+      if (isOffShiftCode(code)) return 'shift-OFF';
+      if (code[0] === 'M' && code[1] !== 'D') return 'shift-M';
+      if (code.startsWith('MD')) return 'shift-MD';
+      if (code[0] === 'E') return 'shift-E';
+      return 'shift-OTHER';
+    }
+    function isoDate(year, month, day) { return year + '-' + String(month + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0'); }
+
+    var GAS_TOKEN = null;
+    var EMPLOYEE_CACHE = [];
+    var EMP_BY_ID = {};
+    var PENDING_COUNT = 0;
+    var ANNOUNCEMENT_UNREAD = 0;
+    function updateNotifDot(){
+      const dot = document.getElementById('notif-dot');
+      if(!dot) return;
+      dot.style.display = (PENDING_COUNT>0 || ANNOUNCEMENT_UNREAD>0) ? 'block' : 'none';
+    }
+    function refreshAnnouncementBadge(){
+      AnnouncementService.unreadCount().then(function(r){
+        ANNOUNCEMENT_UNREAD = Number(r.count||0);
+        try{ renderSidebar(); renderBottomNav(); }catch(e){}
+        const dot = document.getElementById('announcement-dot');
+        if(dot) dot.style.display = ANNOUNCEMENT_UNREAD>0 ? 'block' : 'none';
+        updateNotifDot();
+      }).catch(()=>{});
+    }
+
+    /* --- adapters: Sheet row shape -> UI shape --- */
+    function adaptEmployee(e) {
+      return {
+        id: e.EmployeeID, employeeNumber: e.EmployeeNumber, fullName: e.FullName, nickname: e.Nickname,
+        department: e.Department, position: e.Position, hireDate: e.HireDate, phone: e.Phone, email: e.Email,
+        active: !!e.Active, employmentStatus: e.Active ? 'Active' : 'Resigned'
+      };
+    }
+    function adaptAttendanceRow(r) {
+      const emp = EMP_BY_ID[r.EmployeeID];
+      const gpsOk = r.CheckInGps === 'Valid' && (!r.CheckOutTime || r.CheckOutGps === 'Valid');
+      return {
+        id: r.AttendanceID, employeeId: r.EmployeeID,
+        employee: emp ? emp.fullName : r.EmployeeID, department: emp ? emp.department : '',
+        date: r.Date, shift: r.ShiftCode, checkIn: r.CheckInTime || '', checkOut: r.CheckOutTime || '',
+        checkInPhoto: r.CheckInPhoto || '', checkOutPhoto: r.CheckOutPhoto || '',
+        status: r.Status, lateMin: Number(r.LateMin) || 0, earlyMin: Number(r.EarlyMin) || 0,
+        gps: r.CheckInTime ? (gpsOk ? 'Valid' : 'Rejected') : ''
+      };
+    }
+    function fmtTimeOnly(v) {
+      if (!v) return '';
+      const s = String(v).trim();
+      if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) return s.slice(0, 5);
+      const d = new Date(s);
+      if (isNaN(d.getTime())) return s;
+      return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    }
+    function adaptRequestRow(r) {
+      const emp = EMP_BY_ID[r.EmployeeID];
+      const dateStart = fmtDateOnly2(r.DateStart), dateEnd = fmtDateOnly2(r.DateEnd);
+      const range = r.DateStart ? (r.DateEnd && dateEnd !== dateStart ? fmtDate(r.DateStart) + ' – ' + fmtDate(r.DateEnd) : fmtDate(r.DateStart)) : '-';
+      const tS = fmtTimeOnly(r.TimeStart), tE = fmtTimeOnly(r.TimeEnd);
+      const timeRange = r.TimeStart ? (r.TimeEnd && tE !== tS ? tS + ' – ' + tE : tS) : '';
+      return {
+        id: r.RequestID, type: r.Type, employeeId: r.EmployeeID,
+        employee: emp ? emp.fullName : r.EmployeeID, department: emp ? emp.department : '',
+        dateSubmitted: r.DateSubmitted, dateRange: range, timeRange, shift: r.ShiftCode || '', shift2: r.ShiftCode2 || '',
+        colleague: r.ColleagueID || '', colleagueName: r.ColleagueName || '',
+        hasAttachment: !!(r.Attachment && String(r.Attachment).trim()),
+        reason: r.Reason, status: r.Status,
+        approvedBy: r.ApprovedBy || '', approvedAt: r.ApprovedAt ? fmtDateTime(r.ApprovedAt) : ''
+      };
+    }
+    function fmtDateOnly2(v) {
+      if (!v) return '';
+      const s = String(v).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+        const d = new Date(s);
+        return isNaN(d.getTime()) ? s.slice(0, 10) : isoDate(d.getFullYear(), d.getMonth(), d.getDate());
+      }
+      const d = new Date(s);
+      return isNaN(d.getTime()) ? s : isoDate(d.getFullYear(), d.getMonth(), d.getDate());
+    }
+    function periodRange26(ym) {
+      const m = /^(\d{4})-(\d{2})$/.exec(ym || '');
+      if (!m) return { from: '', to: '' };
+      const from = new Date(Number(m[1]), Number(m[2]) - 2, 26);
+      const to = new Date(Number(m[1]), Number(m[2]) - 1, 25);
+      return { from: isoDate(from.getFullYear(), from.getMonth(), from.getDate()), to: isoDate(to.getFullYear(), to.getMonth(), to.getDate()) };
+    }
+    function inDateRange_(v, range) {
+      const d = fmtDateOnly2(v);
+      return !!(d && range && d >= range.from && d <= range.to);
+    }
+    function adaptPayrollRow(r) { return { id: r.PayrollID, period: r.Period, importedBy: r.ImportedBy, employees: r.EmployeeCount, totalAmount: r.TotalAmount, status: r.Status }; }
+    function adaptPayslipRow(r) { return { id: r.PayslipID, period: r.Period, gross: r.Gross, deductions: r.Deductions, net: r.Net, status: r.Status }; }
+    function adaptUserRow(r) { return { username: r.Username, fullName: r.FullName, role: r.Role, department: r.Department, employeeId: r.EmployeeID, active: !!r.Active }; }
+    function adaptDeptRow(r) { return { id: r.DepartmentID, name: r.Name, active: !!r.Active }; }
+    function adaptPosRow(r) { return { id: r.PositionID, name: r.Name, department: r.Department, active: !!r.Active }; }
+    function adaptShiftRow(r) { return { code: r.Code, name: r.Name, start: r.StartTime, end: r.EndTime, active: !!r.Active }; }
+    function adaptAuditRow(r) { return { id: r.LogID, timestamp: r.Timestamp, actor: r.Actor, role: r.Role, action: r.Action, target: r.Target, ip: '—' }; }
+    function adaptLeaveRow(r) {
+      return {
+        employeeId: r.employeeId, employeeName: r.employeeName, department: r.department,
+        year: r.year, quota: Number(r.quota || 0), used: Number(r.used || 0), adjusted: Number(r.adjusted || 0),
+        remaining: Number(r.remaining || 0)
+      };
+    }
+
+    function refreshEmployeeCache() {
+      return gasCall('listEmployees', GAS_TOKEN).then(rows => {
+        EMPLOYEE_CACHE = rows.map(adaptEmployee);
+        EMP_BY_ID = {};
+        EMPLOYEE_CACHE.forEach(e => EMP_BY_ID[e.id] = e);
+        return EMPLOYEE_CACHE;
+      });
+    }
+    function refreshPendingCount() {
+      if (!AppState.permissions.includes('approvals')) { PENDING_COUNT = 0; return Promise.resolve(0); }
+      return gasCall('pendingApprovals', GAS_TOKEN).then(rows => { PENDING_COUNT = rows.length; return PENDING_COUNT; });
+    }
+
+    /* Fire-and-forget background prefetch after login so the first page is warm.
+       Errors are swallowed — never blocks navigation or startup. Role-aware: only
+       prefetch pages the user can actually open. */
+    function prefetchCoreData_() {
+      const perms = AppState.permissions || [];
+      const idle = window.requestIdleCallback || function(cb) { return setTimeout(cb, 900); };
+      idle(() => { try { AdminService.shifts().catch(() => {}); } catch (e) {} });
+      /* departments() and positions() require the 'administration' permission
+         server-side, which only Administrator holds. Requesting them for every
+         other role produced a request that could only fail. Same permission
+         model already used below for requests/approvals. */
+      if (perms.includes('administration')) {
+        idle(() => { try { AdminService.departments().catch(() => {}); } catch (e) {} });
+        idle(() => { try { AdminService.positions().catch(() => {}); } catch (e) {} });
+      }
+      idle(() => { try { AnnouncementService.list().catch(()=>{}); } catch(e){} });
+      /* refreshAnnouncementBadge() is NOT repeated here: js-boot.html already
+         calls it during login, about a second before this idle callback runs. */
+      setTimeout(() => {
+        try {
+          const now = new Date();
+          RosterService.get(now.getMonth() + 1, now.getFullYear()).catch(() => {});
+        } catch (e) {}
+      }, 1500);
+      setTimeout(() => {
+        try {
+          if (perms.includes('requests')) RequestService.list().catch(() => {});
+          if (perms.includes('approvals')) RequestService.pendingApprovals().catch(() => {});
+          if (AppState.user && AppState.user.role === 'Employee') LeaveService.balances().catch(() => {});
+        } catch (e) {}
+      }, 2200);
+    }
+
+    /* =========================================================
+       CLIENT DATA CACHE — memoizes server responses per key+TTL so
+       re-entering a page doesn't re-run round trips. Mutating calls
+       call cacheBust(key) to drop stale copies.
+       Stale-while-revalidate: expired entries are returned instantly
+       while a background loader refreshes the copy in place, so page
+       re-entry always renders immediately (<1s perceived).
+       Persistence: fresh entries are mirrored to localStorage scoped
+       by username, so the next login (new token) still renders the
+       previous session's data instantly and refreshes in background —
+       this is what defeats the GAS per-call latency (~2s) that edge
+       cache alone cannot (token changes every login).
+       ========================================================= */
+    const DATA_CACHE = {};
+    const SWR_REFRESHING = {};
+    const CACHE_STORE_KEY = 'feast_cache_v1';
+    const CACHE_MAX_TOTAL = 2 * 1024 * 1024;
+    const CACHE_MAX_ENTRY = 256 * 1024;
+    /* Sensitive cache keys that must NEVER be persisted to localStorage —
+       they contain payroll, admin, attendance and report data (plaintext PII).
+       In-memory SWR caching still works; only the disk mirror is skipped. */
+    const PERSIST_BLOCK_PREFIXES = ['admin:', 'report:', 'pay:', 'att:', 'req:', 'audit'];
+    let cachePersistTimer_ = null;
+
+    function cacheUserName_() { return (AppState.user && AppState.user.username) || '__anon'; }
+    function cacheStoreKey_(k) { return cacheUserName_() + ':' + k; }
+
+    function loadPersistedCache_() {
+      try {
+        const raw = localStorage.getItem(CACHE_STORE_KEY);
+        if (!raw) return;
+        const all = JSON.parse(raw);
+        const prefix = cacheUserName_() + ':';
+        Object.keys(all).forEach(k => {
+          if (k.indexOf(prefix) !== 0) return;
+          const key = k.slice(prefix.length);
+          if (PERSIST_BLOCK_PREFIXES.some(p => key.startsWith(p))) return; // legacy sensitive entries: ignore
+          const e = all[k];
+          if (e && e.v !== undefined && DATA_CACHE[key] === undefined) {
+            DATA_CACHE[key] = { t: Number(e.t) || 0, v: e.v };
+          }
+        });
+      } catch (e) {}
+    }
+
+    function persistCache_() {
+      try {
+        const now = Date.now();
+        const all = {};
+        const prefix = cacheUserName_() + ':';
+        let size = 0;
+        Object.keys(DATA_CACHE).forEach(k => {
+          const e = DATA_CACHE[k];
+          if (!e) return;
+          if (now - e.t > 24 * 3600 * 1000) return;
+          if (PERSIST_BLOCK_PREFIXES.some(p => k.startsWith(p))) return;
+          let s;
+          try { s = JSON.stringify(e); } catch (x) { return; }
+          if (s && s.length > CACHE_MAX_ENTRY) return;
+          all[prefix + k] = e;
+          size += s.length;
+        });
+        const entries = Object.keys(all).map(k => ({ k, t: all[k].t, len: JSON.stringify(all[k]).length })).sort((a, b) => a.t - b.t);
+        while (size > CACHE_MAX_TOTAL && entries.length) {
+          const drop = entries.shift();
+          delete all[drop.k]; size -= drop.len;
+        }
+        localStorage.setItem(CACHE_STORE_KEY, JSON.stringify(all));
+      } catch (e) {}
+    }
+
+    function scheduleCachePersist_() {
+      if (cachePersistTimer_) return;
+      cachePersistTimer_ = setTimeout(() => { cachePersistTimer_ = null; persistCache_(); }, 400);
+    }
+
+    function storeCache_(key, v, t) {
+      DATA_CACHE[key] = { t, v };
+      scheduleCachePersist_();
+    }
+
+    function cachedCall(key, ttlMs, loader) {
+      const now = Date.now();
+      const hit = DATA_CACHE[key];
+      if (hit && hit.v !== undefined && hit.v !== null) {
+        if (now - hit.t < ttlMs) return Promise.resolve(hit.v);
+        if (!SWR_REFRESHING[key]) {
+          SWR_REFRESHING[key] = true;
+          Promise.resolve(loader()).then(v => { storeCache_(key, v, Date.now()); }).catch(() => { }).then(() => { delete SWR_REFRESHING[key]; });
+        }
+        return Promise.resolve(hit.v);
+      }
+      delete DATA_CACHE[key];
+      return Promise.resolve(loader()).then(v => {
+        if (v === undefined || v === null) throw new Error('Respons kosong dari server (' + key + '). Muat ulang halaman (Ctrl+Shift+R) lalu coba lagi.');
+        storeCache_(key, v, now);
+        return v;
+      });
+    }
+    function cacheBust(keyPrefix) {
+      if (keyPrefix === undefined) {
+        Object.keys(DATA_CACHE).forEach(k => delete DATA_CACHE[k]);
+        return;
+      }
+      Object.keys(DATA_CACHE).forEach(k => { if (k === keyPrefix || k.startsWith(keyPrefix)) delete DATA_CACHE[k]; });
+      try {
+        const raw = localStorage.getItem(CACHE_STORE_KEY);
+        if (!raw) return;
+        const all = JSON.parse(raw);
+        const prefix = cacheUserName_() + ':';
+        let changed = false;
+        Object.keys(all).forEach(k => {
+          if (k.indexOf(prefix) !== 0) return;
+          const key = k.slice(prefix.length);
+          if (key === keyPrefix || key.startsWith(keyPrefix)) { delete all[k]; changed = true; }
+        });
+        if (changed) localStorage.setItem(CACHE_STORE_KEY, JSON.stringify(all));
+      } catch (e) {}
+    }
+
+    /* =========================================================
+       APP STATE
+       ========================================================= */
+    const AppState = {
+      user: null, token: null, permissions: [], route: 'dashboard', rosterMonth: (() => { const n = new Date(); const m = n.getDate() >= 26 ? n.getMonth() + 1 : n.getMonth(); const y = n.getFullYear() + (m > 11 ? 1 : 0); return { month: m % 12, year: y }; })(), filters: {}, ui: { sidebarCollapsed: false },
+      setUser(u) { this.user = u; EventBus.emit('state:user', u); }
+    };
+
+    const ROLE_PERMISSIONS = {
+      Administrator: ['dashboard', 'attendance', 'employees', 'roster', 'requests', 'approvals', 'payroll', 'reports', 'analytics', 'administration', 'audit-log', 'announcement'],
+      Manager: ['dashboard', 'attendance', 'employees', 'roster', 'requests', 'approvals', 'payroll', 'reports', 'analytics', 'announcement'],
+      Payroll: ['dashboard', 'attendance', 'employees', 'roster', 'requests', 'payroll', 'reports', 'announcement'],
+      Employee: ['dashboard', 'attendance', 'employees', 'roster', 'requests', 'payroll', 'announcement'],
+    };
+
+    /* =========================================================
+       THEME (dark / light)
+       ========================================================= */
+    const THEME_KEY = 'fas-theme';
+    function currentTheme() {
+      return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    }
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try { localStorage.setItem(THEME_KEY, theme); } catch (e) {}
+      const btn = $('#btn-theme');
+      if (btn) { btn.innerHTML = ic(theme === 'dark' ? 'sun' : 'moon'); btn.title = theme === 'dark' ? 'Mode terang' : 'Mode gelap'; }
+    }
+    (function initTheme() {
+      let saved = 'light';
+      try { saved = localStorage.getItem(THEME_KEY) || 'light'; } catch (e) {}
+      if (saved === 'dark') applyTheme('dark');
+      const btn = $('#btn-theme');
+      if (btn) btn.addEventListener('click', () => applyTheme(currentTheme() === 'dark' ? 'light' : 'dark'));
+    })();
+  </script>

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Feast Attendance System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preload" as="style"
+    href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap"
+    onload="this.onload=null;this.rel='stylesheet'" crossorigin>
+  <noscript>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet">
+  </noscript>
+  <?!= include('css.html'); ?>
+  <meta name="theme-color" content="#2F5D50">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Feast Attendance">
+  <link rel="apple-touch-icon" href="https://i.imgur.com/vTvWUdQ.png">
+</head>
+
+<body>
+
+  <!-- =========================================================
+     LOGIN SCREEN
+     ========================================================= -->
+  <div id="login-screen">
+    <div class="login-brand">
+      <div class="wordmark">Feast Uluwatu</div>
+      <div class="headline">Every shift,<br><em>on record.</em><br>Every hour, accounted for.</div>
+      <div class="foot-note">Feast Attendance System &middot; v1.0
+      </div>
+    </div>
+    <div class="login-form-wrap">
+      <form class="login-form" id="login-form" novalidate>
+        <div class="eyebrow">Sign in</div>
+        <h2>Feast Attendance</h2>
+        <div class="field">
+          <label for="f-username">Username <span class="req">*</span></label>
+          <div class="input-icon-wrap">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6" />
+            </svg>
+            <input class="input" id="f-username" placeholder="e.g. dewi.manager" autocomplete="username">
+          </div>
+          <div class="field-err" id="err-username">Username wajib diisi.</div>
+        </div>
+        <div class="field">
+          <label for="f-password">Password <span class="req">*</span></label>
+          <div class="input-icon-wrap pw">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="11" width="16" height="9" rx="2" />
+              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
+            <input class="input" type="password" id="f-password" placeholder="••••••••" autocomplete="current-password">
+            <button type="button" class="pw-toggle" id="pw-toggle" aria-label="Lihat password"
+              title="Lihat password" tabindex="-1">
+              <svg class="icon eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <svg class="icon eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                <path d="M1 1l22 22" />
+              </svg>
+            </button>
+          </div>
+          <div class="field-err" id="err-password">Password wajib diisi.</div>
+        </div>
+        <div class="field-err show" id="err-auth" style="display:none;margin-top:-8px;margin-bottom:16px;"></div>
+        <button type="submit" class="btn btn-primary btn-block" id="btn-login">
+          <span class="btn-label">Masuk</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================
+     APP SHELL
+     ========================================================= -->
+  <div id="app-shell">
+    <header class="app-header">
+      <button class="icon-btn" id="btn-sidebar-toggle" aria-label="Toggle sidebar" title="Toggle sidebar">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round">
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <line x1="3" y1="12" x2="21" y2="12" />
+          <line x1="3" y1="18" x2="21" y2="18" />
+        </svg>
+      </button>
+      <div class="brand">
+        <div class="mark">F</div><span>Feast Attendance</span>
+      </div>
+      <nav class="breadcrumb" id="breadcrumb"></nav>
+      <div class="header-spacer"></div>
+      <div class="header-actions">
+        <button class="icon-btn" id="btn-theme" title="Mode gelap" aria-label="Toggle tema gelap">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+          </svg>
+        </button>
+        <button class="icon-btn" id="btn-notif" title="Notifikasi">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 8a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6" />
+            <path d="M10 20a2 2 0 0 0 4 0" />
+          </svg>
+          <span class="dot" id="notif-dot"></span>
+        </button>
+        <div class="user-menu" id="user-menu">
+          <div class="avatar" id="user-avatar">A</div>
+          <div class="who">
+            <div class="name" id="user-name">—</div>
+            <div class="role" id="user-role">—</div>
+          </div>
+          <svg class="icon" style="width:14px;height:14px;color:var(--c-text-2);" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </div>
+      </div>
+    </header>
+
+    <aside class="app-sidebar" id="app-sidebar"></aside>
+
+    <main class="app-main" id="app-main"></main>
+
+    <footer class="app-footer">
+      <span>&copy; 2026 Feast Uluwatu &middot; Feast Attendance System v1.0</span>
+      <span class="mono" id="footer-clock">--:--:--</span>
+    </footer>
+
+    <nav class="bottom-nav" id="bottom-nav"></nav>
+  </div>
+
+  <div id="toast-root"></div>
+
+  <div class="modal-backdrop" id="modal-backdrop">
+    <div class="modal" id="modal-box">
+      <div class="modal-head">
+        <h3 id="modal-title">Title</h3>
+        <button class="icon-btn" id="modal-close-x"><svg class="icon" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg></button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-foot" id="modal-foot"></div>
+    </div>
+  </div>
+
+
+  <?!= include('js-core.html'); ?>
+  <?!= include('js-pwa.html'); ?>
+  <?!= include('js-services.html'); ?>
+  <?!= include('js-qr.html'); ?>
+  <?!= include('js-pages-a.html'); ?>
+  <?!= include('js-pages-b.html'); ?>
+  <?!= include('js-pages-c.html'); ?>
+  <?!= include('js-pdf-payslip.html'); ?>
+  <?!= include('js-routes.html'); ?>
+  <?!= include('js-boot.html'); ?>
+</body>
+
+</html>

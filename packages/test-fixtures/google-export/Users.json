@@ -1,0 +1,68 @@
+[
+  {
+    "Username": "admin",
+    "FullName": "Administrator Synthetic",
+    "PasswordHash": "sha256i$1000$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "Salt": "salt-admin-synthetic-0001",
+    "Role": "Administrator",
+    "Department": "",
+    "EmployeeID": "",
+    "ProfilePhoto": "DRIVE-SYNTHETIC-PROFILE-0001",
+    "Active": true
+  },
+  {
+    "Username": "manager",
+    "FullName": "Manager Synthetic",
+    "PasswordHash": "sha256i$1000$bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "Salt": "salt-manager-synthetic-0001",
+    "Role": "Manager",
+    "Department": "Layanan",
+    "EmployeeID": "EMP-B2C3D4E5",
+    "ProfilePhoto": "",
+    "Active": true
+  },
+  {
+    "Username": "payroll",
+    "FullName": "Payroll Synthetic",
+    "PasswordHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "Salt": "salt-payroll-synthetic-0001",
+    "Role": "Payroll",
+    "Department": "",
+    "EmployeeID": "",
+    "ProfilePhoto": "",
+    "Active": true
+  },
+  {
+    "Username": "satu",
+    "FullName": "Karyawan Satu",
+    "PasswordHash": "sha256i$1000$cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "Salt": "salt-satu-synthetic-0001",
+    "Role": "Employee",
+    "Department": "Dapur",
+    "EmployeeID": "EMP-A1B2C3D4",
+    "ProfilePhoto": "",
+    "Active": true
+  },
+  {
+    "Username": "dua",
+    "FullName": "Karyawan Dua",
+    "PasswordHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "Salt": "salt-dua-synthetic-0001",
+    "Role": "Employee",
+    "Department": "Layanan",
+    "EmployeeID": "EMP-B2C3D4E5",
+    "ProfilePhoto": "",
+    "Active": true
+  },
+  {
+    "Username": "tiga",
+    "FullName": "Karyawan Tiga",
+    "PasswordHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "Salt": "salt-tiga-synthetic-0001",
+    "Role": "Employee",
+    "Department": "Layanan",
+    "EmployeeID": "EMP-C3D4E5F6",
+    "ProfilePhoto": "",
+    "Active": true
+  }
+]

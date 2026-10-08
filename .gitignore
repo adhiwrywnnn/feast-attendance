@@ -1,0 +1,72 @@
+# Cloudflare Wrangler local state (auth cache, temp bundles)
+.wrangler/
+.wrangler/**
+
+# Node
+node_modules/
+node_modules/**
+
+# Environment / secrets — never commit. Cloudflare Pages secrets live in the
+# Cloudflare dashboard (wrangler pages secret), GAS properties live in
+# PropertiesService, and GAS script/deployment IDs live in .clasp.json.
+# If a local .env is ever introduced it MUST be ignored.
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+pages_secrets.json
+
+# Migration and Worker local state — never commit real exports, databases or
+# environment-specific binding files.
+apps/api/wrangler.staging.toml
+apps/api/wrangler.production.toml
+ops/data-migration/out/
+ops/data-migration/**/*.sqlite
+ops/data-migration/**/*.sqlite-*
+
+# Real employee data and generated artefacts — never commit.
+# Screenshots and docs/PANDUAN-FITUR.pdf were captured from the live system and
+# contain real names, usernames, profile photos, request IDs and exact GPS.
+screenshots/
+payslip_generator/payslip_generator/output/
+# Attendance evidence dropped in the repo root by mistake: a real selfie with
+# the employee's face, employee id and 7-decimal GPS coordinates.
+image.png
+
+# clasp binds this checkout to one specific GAS project. The scriptId is a live
+# production resource identifier; keep it local and out of git history.
+.clasp.json
+
+# Cloudflare Pages config. The real file carries a live KV namespace id, which
+# AGENTS.md forbids committing. Copy wrangler.toml.example and fill in the id.
+wrangler.toml
+!wrangler.toml.example
+
+# Local payslip data and signature — real payroll rows and a real signature.
+# Fresh clones must copy these in manually; generate_payslip.py reads the
+# workbook and template.html embeds the signature image.
+payslip_generator/payslip_generator/data_karyawan.xlsx
+payslip_generator/payslip_generator/assets/signature.png
+
+# Dev scratch page. Not a build.mjs input. Its inline sample is a real selfie
+# (base64 face), the real employee id and 7-decimal GPS.
+selfie-preview.html
+
+# Logs / OS noise
+*.log
+npm-debug.log*
+yarn-error.log*
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Python bytecode (payslip_generator tooling)
+__pycache__/
+*.py[cod]
+
+# NOTE: dist/ is intentionally NOT ignored.
+# dist/ is the deployed artifact produced by `node build.mjs`. It is committed
+# so the exact bytes currently live on feast-attendance.pages.dev are
+# recoverable from the baseline commit. Regenerate with `node build.mjs` and
+# deploy with `wrangler pages deploy dist`.

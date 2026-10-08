@@ -1,0 +1,17 @@
+[
+  {
+    "DepartmentID": "DEP0",
+    "Name": "Dapur",
+    "Active": true
+  },
+  {
+    "DepartmentID": "DEP1",
+    "Name": "Layanan",
+    "Active": true
+  },
+  {
+    "DepartmentID": "DEP2",
+    "Name": "Administrasi",
+    "Active": false
+  }
+]
