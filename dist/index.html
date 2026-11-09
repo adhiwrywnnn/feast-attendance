@@ -6749,8 +6749,7 @@ var qrcode = function() {
           afterRender() {
             $$('[data-preview]', $('#ps-table')).forEach(b => b.onclick = () => {
               const restore = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Menyiapkan...</span>');
-              previewPayslip(b.dataset.preview);
-              setTimeout(restore, 800);
+              previewPayslip(b.dataset.preview).finally(restore);
             });
             $$('[data-dl]', $('#ps-table')).forEach(b => b.onclick = () => {
               const restore = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Mengunduh...</span>');
@@ -8775,23 +8774,23 @@ var qrcode = function() {
       return preparePayslipPdf_(id).then(savePayslipPdf_);
     }
 
-    /* Pratinjau: buka PDF di tab baru, seperti melihat file dari Google
-       Drive — staf tidak perlu mengunduh untuk mengecek. Tab dibuka secara
-       sinkron di dalam click handler supaya tidak diblokir browser sebagai
-       pop-up, lalu diisi blob URL saat PDF selesai dirakit. */
+    /* Siapkan PDF lebih dulu agar tidak membuka tab about:blank. Jika browser
+       memblokir popup async, tampilkan PDF di tab yang sama sebagai fallback. */
     function previewPayslip(id) {
-      const tab = window.open('about:blank', '_blank');
-      if (!tab) { Toast.show('error', 'Browser memblokir pop-up. Izinkan pop-up untuk pratinjau ini.'); return; }
-      try { tab.opener = null; } catch (e) {}
       Toast.show('info', 'Menyiapkan pratinjau...');
-      return preparePayslipPdf_(id).then(out => {
+      return Promise.resolve().then(() => preparePayslipPdf_(id)).then(out => {
         const bytes = out.base64 ? pdfB64ToBytes_(out.base64) : out.bytes;
-        if (!bytes || !bytes.length) { try { tab.close(); } catch (e) {} Toast.show('error', 'PDF tidak dapat disiapkan.'); return; }
+        if (!bytes || !bytes.length) { Toast.show('error', 'PDF tidak dapat disiapkan.'); return; }
         const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-        tab.addEventListener('pagehide', () => URL.revokeObjectURL(url), { once: true });
-        try { tab.document.write('<title>Menyiapkan PDF...</title>'); } catch (e) {}
-        tab.location.href = url;
-      }).catch(err => { try { tab.close(); } catch (e) {} Toast.show('error', err.message); });
+        let tab = null;
+        try { tab = window.open(url, '_blank'); } catch (e) {}
+        if (!tab) {
+          window.location.href = url;
+          return;
+        }
+        try { tab.opener = null; } catch (e) {}
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }).catch(err => { Toast.show('error', err.message); });
     }
   </script>
 

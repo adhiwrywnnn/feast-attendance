@@ -445,8 +445,7 @@
           afterRender() {
             $$('[data-preview]', $('#ps-table')).forEach(b => b.onclick = () => {
               const restore = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Menyiapkan...</span>');
-              previewPayslip(b.dataset.preview);
-              setTimeout(restore, 800);
+              previewPayslip(b.dataset.preview).finally(restore);
             });
             $$('[data-dl]', $('#ps-table')).forEach(b => b.onclick = () => {
               const restore = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Mengunduh...</span>');
