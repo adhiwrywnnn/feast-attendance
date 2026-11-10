@@ -8774,8 +8774,67 @@ var qrcode = function() {
       return preparePayslipPdf_(id).then(savePayslipPdf_);
     }
 
+    let activePayslipInlinePreview_ = null;
+    function showPayslipInlinePreview_(url) {
+      if (activePayslipInlinePreview_) activePayslipInlinePreview_.dispose();
+
+      const key = uid('payslip-preview');
+      const oldState = history.state && typeof history.state === 'object' ? history.state : {};
+      history.pushState(Object.assign({}, oldState, { __feastPayslipPreview: key }), '', location.href);
+
+      const overlay = document.createElement('div');
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.setAttribute('aria-label', 'Pratinjau slip gaji');
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;background:var(--c-surface,#fff);color:var(--c-text,#111);';
+
+      const header = document.createElement('div');
+      header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--c-border,#ddd);';
+      const title = document.createElement('strong');
+      title.textContent = 'Pratinjau Slip Gaji';
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'btn btn-outline btn-sm';
+      close.textContent = 'Kembali ke Penggajian';
+      close.onclick = () => history.back();
+      header.append(title, close);
+
+      const frame = document.createElement('iframe');
+      frame.title = 'Pratinjau slip gaji';
+      frame.src = url;
+      frame.style.cssText = 'display:block;flex:1;width:100%;min-height:0;border:0;background:#fff;';
+      overlay.append(header, frame);
+
+      const show = () => { if (!overlay.isConnected) document.body.appendChild(overlay); };
+      const hide = () => overlay.remove();
+      const onPopState = () => {
+        if (history.state && history.state.__feastPayslipPreview === key) show();
+        else hide();
+      };
+      const onKeyDown = event => {
+        if (event.key === 'Escape' && overlay.isConnected) history.back();
+      };
+      const dispose = () => {
+        hide();
+        window.removeEventListener('popstate', onPopState);
+        window.removeEventListener('hashchange', onHashChange);
+        window.removeEventListener('pagehide', dispose);
+        document.removeEventListener('keydown', onKeyDown);
+        URL.revokeObjectURL(url);
+        if (activePayslipInlinePreview_ === preview) activePayslipInlinePreview_ = null;
+      };
+      const onHashChange = () => { if (!overlay.isConnected) dispose(); };
+      const preview = { dispose };
+      activePayslipInlinePreview_ = preview;
+      window.addEventListener('popstate', onPopState);
+      window.addEventListener('hashchange', onHashChange);
+      window.addEventListener('pagehide', dispose, { once: true });
+      document.addEventListener('keydown', onKeyDown);
+      show();
+    }
+
     /* Siapkan PDF lebih dulu agar tidak membuka tab about:blank. Jika browser
-       memblokir popup async, tampilkan PDF di tab yang sama sebagai fallback. */
+       memblokir popup async, tampilkan PDF di aplikasi agar sesi tetap hidup. */
     function previewPayslip(id) {
       Toast.show('info', 'Menyiapkan pratinjau...');
       return Promise.resolve().then(() => preparePayslipPdf_(id)).then(out => {
@@ -8785,7 +8844,7 @@ var qrcode = function() {
         let tab = null;
         try { tab = window.open(url, '_blank'); } catch (e) {}
         if (!tab) {
-          window.location.href = url;
+          showPayslipInlinePreview_(url);
           return;
         }
         try { tab.opener = null; } catch (e) {}
