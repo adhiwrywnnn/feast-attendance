@@ -1,0 +1,19 @@
+{
+  "bootstrap-sha": "ff726841818766dd1f0247e9c1e28803e513fd43",
+  "include-component-in-tag": false,
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "VERSION"
+        },
+        {
+          "type": "generic",
+          "path": "dist/index.html"
+        }
+      ]
+    }
+  }
+}
