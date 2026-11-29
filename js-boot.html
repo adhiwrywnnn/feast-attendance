@@ -4,6 +4,103 @@
     /* =========================================================
        AUTH FLOW
        ========================================================= */
+    /* Wait for core dashboard data and a paint opportunity, with bounds for
+       a stalled dashboard RPC or throttled animation frames. */
+    function scheduleAfterDashboardPaint_(dashboardReady, callback) {
+      let readinessHandled = false;
+      let started = false;
+      let paintFallback;
+      function afterDashboardSettles() {
+        if (readinessHandled) return;
+        readinessHandled = true;
+        clearTimeout(readinessTimeout);
+        const start = () => {
+          if (started) return;
+          started = true;
+          if (paintFallback) clearTimeout(paintFallback);
+          callback();
+        };
+        if (typeof window.requestAnimationFrame === 'function') {
+          /* navigate() renders in one frame; the next frame follows its paint. */
+          window.requestAnimationFrame(() => window.requestAnimationFrame(start));
+          paintFallback = setTimeout(start, 500);
+        } else {
+          paintFallback = setTimeout(start, 0);
+        }
+      }
+      const readinessTimeout = setTimeout(afterDashboardSettles, 4000);
+      Promise.resolve(dashboardReady).then(afterDashboardSettles, afterDashboardSettles);
+    }
+
+    let sessionRestoreEpoch_ = 0;
+    function deferBootstrapServices_() {
+      const scope = sessionReadCacheScope_();
+      function start() {
+        document.removeEventListener('pointerdown', start);
+        document.removeEventListener('keydown', start);
+        if (!scope || scope !== sessionReadCacheScope_()) return;
+        refreshAnnouncementBadge();
+        PushCtrl.resync().catch(() => {});
+      }
+      document.addEventListener('pointerdown', start, { once: true });
+      document.addEventListener('keydown', start, { once: true });
+    }
+    function startAuthenticatedSession_(session, welcome, optimistic) {
+        const bootstrapDashboard = session.dashboard &&
+          Array.isArray(session.dashboard.employees) &&
+          Array.isArray(session.dashboard.pendingItems) &&
+          Array.isArray(session.dashboard.notifications) ? session.dashboard : null;
+        const profile = {
+          username: session.username,
+          fullName: session.fullName || session.username || 'Pengguna',
+          role: session.role || 'Employee',
+          department: session.department || '-',
+          employeeId: session.employeeId || ''
+        };
+        if (typeof google !== 'undefined' && google.script && google.script.run) GAS_TOKEN = session.token;
+        AppState.setUser(profile);
+        AppState.permissions = optimistic ? ['dashboard'] : (ROLE_PERMISSIONS[profile.role] || ['dashboard']);
+        PENDING_COUNT = 0;
+        ANNOUNCEMENT_UNREAD = 0;
+        $('#login-screen').style.display = 'none';
+        $('#app-shell').classList.add('show');
+        $('#user-name').textContent = profile.fullName;
+        $('#user-role').textContent = ROLE_LABEL[profile.role] || profile.role;
+        $('#user-avatar').textContent = initials(profile.fullName);
+        if (optimistic) {
+          AppState.route = 'dashboard';
+          renderSidebar(); renderBottomNav(); renderBreadcrumb();
+          $('#app-main').innerHTML = '<div class="page-head"><div><h1>Selamat datang, ' +
+            escapeHtml(profile.fullName.split(' ')[0]) + '</h1><div class="sub">Memverifikasi sesi…</div></div></div>';
+          return;
+        }
+        if (!bootstrapDashboard) {
+          setTimeout(() => {
+            AuthService.getProfilePhoto().then(r => {
+              if (r.photo) { $('#user-avatar').innerHTML = '<img src="' + r.photo + '" style="width:100%;height:100%;border-radius:inherit;object-fit:cover;">'; }
+            }).catch(() => {});
+          }, 400);
+        }
+        if (welcome) Toast.show('success', 'Selamat datang, ' + profile.fullName.split(' ')[0] + '!');
+        cacheBust();
+        if (bootstrapDashboard) DashboardService.prime(bootstrapDashboard);
+        loadPersistedCache_();
+        updateNotifDot();
+        const dashboardReady = navigate('dashboard');
+        if (bootstrapDashboard) {
+          deferBootstrapServices_();
+          return;
+        }
+        scheduleAfterDashboardPaint_(dashboardReady, () => {
+          refreshAnnouncementBadge();
+          const schedule = window.requestIdleCallback || function(cb) { return setTimeout(cb, 800); };
+          schedule(() => {
+            prefetchCoreData_();
+            PushCtrl.resync().catch(() => {});
+          });
+        });
+    }
+
     $('#login-form').addEventListener('submit', function (e) {
       e.preventDefault();
       const uEl = $('#f-username'), pEl = $('#f-password');
@@ -12,43 +109,11 @@
       $('#err-auth').style.display = 'none';
       if (!uOk || !pOk) return;
       const btn = $('#btn-login'); btn.disabled = true; btn.innerHTML = '<div class="spinner"></div><span class="btn-label">Memverifikasi...</span>';
+      sessionRestoreEpoch_++;
       AuthService.login(uEl.value, pEl.value).then(session => {
-        const profile = {
-          token: session.token,
-          username: session.username,
-          fullName: session.fullName || session.username || 'Pengguna',
-          role: session.role || 'Employee',
-          department: session.department || '-',
-          employeeId: session.employeeId || ''
-        };
-        GAS_TOKEN = profile.token;
-        AppState.token = profile.token;
-        AppState.setUser(profile);
-        AppState.permissions = ROLE_PERMISSIONS[profile.role] || ['dashboard'];
-        PENDING_COUNT = 0;
-        $('#login-screen').style.display = 'none';
-        $('#app-shell').classList.add('show');
-        $('#user-name').textContent = profile.fullName;
-        $('#user-role').textContent = ROLE_LABEL[profile.role] || profile.role;
-        $('#user-avatar').textContent = initials(profile.fullName);
-        setTimeout(() => {
-          AuthService.getProfilePhoto().then(r => {
-            if (r.photo) { $('#user-avatar').innerHTML = '<img src="' + r.photo + '" style="width:100%;height:100%;border-radius:inherit;object-fit:cover;">'; }
-          }).catch(() => {});
-        }, 400);
-        Toast.show('success', 'Selamat datang, ' + profile.fullName.split(' ')[0] + '!');
-        cacheBust();
-        loadPersistedCache_();
-      }).then(() => {
-        updateNotifDot();
-        navigate('dashboard');
-        refreshAnnouncementBadge();
-        const schedule = window.requestIdleCallback || function(cb) { return setTimeout(cb, 800); };
-        schedule(() => {
-          prefetchCoreData_();
-          refreshAnnouncementBadge();
-          PushCtrl.resync().catch(() => {});
-        });
+        pEl.value = '';
+        if (!(typeof google !== 'undefined' && google.script && google.script.run)) saveOptimisticProfile_(session);
+        startAuthenticatedSession_(session, true);
       }).catch(err => {
         const msg = (err && err.message) ? err.message : 'Terjadi kesalahan sistem.';
         $('#err-auth').textContent = msg; $('#err-auth').style.display = 'block';
@@ -56,6 +121,44 @@
       }).finally(() => { btn.disabled = false; btn.innerHTML = '<span class="btn-label">Masuk</span>'; });
     });
 
+    if (!(typeof google !== 'undefined' && google.script && google.script.run)) {
+      $('#login-screen').style.display = 'none';
+      const csrfCookies = document.cookie.split(';').map(p => p.trim()).filter(p => p.startsWith('feast_csrf='));
+      const csrf = csrfCookies.length === 1 ? csrfCookies[0] : '';
+      const snapshot = csrf && csrf.slice('feast_csrf='.length) ? readOptimisticProfile_() : null;
+      if (!snapshot) clearOptimisticProfile_();
+      const epoch = sessionRestoreEpoch_;
+      if (snapshot) startAuthenticatedSession_(snapshot, false, true);
+      fetch('/api/auth/me', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf ? csrf.slice('feast_csrf='.length) : '' }
+      })
+        .then(res => {
+          if (res.status === 401) return { ok: false, expired: true };
+          if (!res.ok) throw new Error('session unavailable');
+          return res.json();
+        })
+        .then(data => {
+          if (epoch !== sessionRestoreEpoch_) return;
+          if (data && (data.expired || (data.ok === false && isSessionExpiredMessage_(data.error)))) {
+            if (snapshot) forceReLogin_('Sesi berakhir, silakan login kembali.');
+            else { clearOptimisticProfile_(); clearSensitivePersistedCache_(); $('#login-screen').style.display = 'flex'; }
+            return;
+          }
+          if (!data || !data.ok || !data.result) throw new Error('no session');
+          if (snapshot && snapshot.username !== data.result.username) clearPersistedCacheForCurrentUser_();
+          saveOptimisticProfile_(data.result);
+          startAuthenticatedSession_(data.result, false);
+        })
+        .catch(() => {
+          if (epoch !== sessionRestoreEpoch_) return;
+          if (snapshot) {
+            $('#app-main').innerHTML = '<div class="page-head"><div><h1>Belum dapat memverifikasi sesi</h1><div class="sub">Periksa koneksi dan muat ulang halaman.</div></div></div>';
+          } else $('#login-screen').style.display = 'flex';
+        });
+    } else {
+      $('#login-screen').style.display = 'flex';
+    }
     document.addEventListener('click', (e) => {
       const toggle = e.target.closest('.pw-toggle');
       if (!toggle) return;
@@ -64,7 +167,7 @@
       const showing = pEl.type === 'text';
       pEl.type = showing ? 'password' : 'text';
       toggle.classList.toggle('showing', !showing);
-      const label = showing ? 'Lihat password' : 'Sembunyikan password';
+      const label = showing ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi';
       toggle.setAttribute('aria-label', label);
       toggle.setAttribute('title', label);
       pEl.focus();
@@ -97,11 +200,11 @@
       <div><div style="font-weight:700;">${AppState.user.fullName}</div><div class="text-2" style="font-size:12px;">${ROLE_LABEL[AppState.user.role]} &middot; ${AppState.user.department}</div></div>
     </div>
     <input type="file" id="pf-file-input" accept="image/*" style="display:none;">
-    <div class="field"><label>Username</label><div style="display:flex;align-items:center;gap:8px;"><span class="mono" style="font-weight:600;" id="pf-username-display">${AppState.user.username}</span><button class="btn btn-ghost btn-sm" id="pf-btn-change-username">Ganti</button></div></div>
+    <div class="field"><label>Nama pengguna</label><div style="display:flex;align-items:center;gap:8px;"><span class="mono" style="font-weight:600;" id="pf-username-display">${AppState.user.username}</span><button class="btn btn-ghost btn-sm" id="pf-btn-change-username">Ganti</button></div></div>
     ${AppState.user.role === 'Employee' ? `<div class="field"><label>Sisa Cuti ${new Date().getFullYear()}</label><div style="font-weight:600;" id="profile-leave">…</div></div>` : ''}
     ${PushUi.html()}`,
         actions: [
-          { label: 'Ganti Password', cls: 'btn-outline', close: false, onClick: () => { Modal.close(); openChangePasswordModal(); } },
+          { label: 'Ganti Kata Sandi', cls: 'btn-outline', close: false, onClick: () => { Modal.close(); openChangePasswordModal(); } },
           { label: 'Keluar', cls: 'btn-danger', onClick: doLogout }
         ]
       });
@@ -134,22 +237,22 @@
       if (btnChangeUsername) {
         btnChangeUsername.addEventListener('click', () => {
           Modal.open({
-            title: 'Ganti Username', size: 'sm', bodyHtml: `
-        <div class="field"><label>Username Baru <span class="req">*</span></label><input class="input" id="pf-new-username" value="${AppState.user.username}" placeholder="3-40 karakter, huruf kecil, angka, titik, strip"><div class="field-err" id="pf-new-username-err"></div></div>
+            title: 'Ganti Nama Pengguna', size: 'sm', bodyHtml: `
+        <div class="field"><label>Nama Pengguna Baru <span class="req">*</span></label><input class="input" id="pf-new-username" value="${AppState.user.username}" placeholder="3–40 karakter: huruf kecil, angka, titik, atau strip"><div class="field-err" id="pf-new-username-err"></div></div>
         <div class="text-2" style="font-size:12px;">Setelah diganti, gunakan username baru untuk login.</div>`,
             actions: [{ label: 'Batal', cls: 'btn-outline' }, {
               label: 'Simpan', cls: 'btn-primary', close: false, onClick: (btn) => {
                 const inp = $('#pf-new-username');
                 const errEl = $('#pf-new-username-err');
                 const val = inp.value.trim();
-                if (!val) { inp.classList.add('err'); errEl.textContent = 'Username wajib diisi.'; errEl.classList.add('show'); return; }
+                if (!val) { inp.classList.add('err'); errEl.textContent = 'Nama pengguna wajib diisi.'; errEl.classList.add('show'); return; }
                 if (!/^[a-z0-9._-]{3,40}$/.test(val)) { inp.classList.add('err'); errEl.textContent = 'Format tidak valid.'; errEl.classList.add('show'); return; }
                 const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Menyimpan...</span>');
                 AuthService.changeUsername(val).then(res => {
                   AppState.user.username = res.username;
                   const disp = $('#pf-username-display');
                   if (disp) disp.textContent = res.username;
-                  Toast.show('success', 'Username berhasil diganti.');
+                  Toast.show('success', 'Nama pengguna berhasil diganti.');
                   Modal.close();
                 }).catch(err => { inp.classList.add('err'); errEl.textContent = err.message; errEl.classList.add('show'); restore(); });
               }
@@ -220,7 +323,7 @@
     });
 
     function pwToggleHtml() {
-      return '<button type="button" class="pw-toggle" aria-label="Lihat password" title="Lihat password" tabindex="-1">' +
+      return '<button type="button" class="pw-toggle" aria-label="Tampilkan kata sandi" title="Tampilkan kata sandi">' +
         '<svg class="icon eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>' +
         '<svg class="icon eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>' +
         '</button>';
@@ -228,11 +331,11 @@
 
     function openChangePasswordModal() {
       Modal.open({
-        title: 'Ganti Password', size: 'sm', bodyHtml: `
+        title: 'Ganti Kata Sandi', size: 'sm', bodyHtml: `
     <form autocomplete="off">
-      <div class="field"><label>Password Saat Ini <span class="req">*</span></label><div class="input-icon-wrap pw no-licon"><input class="input" type="password" id="cp-current" placeholder="••••••••" autocomplete="current-password">${pwToggleHtml()}</div><div class="field-err" id="cp-current-err">Password saat ini wajib diisi.</div></div>
-      <div class="field"><label>Password Baru <span class="req">*</span></label><div class="input-icon-wrap pw no-licon"><input class="input" type="password" id="cp-new" placeholder="Minimal 6 karakter" autocomplete="new-password">${pwToggleHtml()}</div><div class="pw-hint" id="cp-new-hint">Minimal 6 karakter ya, biar lebih aman.</div><div class="field-err" id="cp-new-err">Password baru minimal 6 karakter.</div></div>
-      <div class="field"><label>Konfirmasi Password Baru <span class="req">*</span></label><div class="input-icon-wrap pw no-licon"><input class="input" type="password" id="cp-confirm" placeholder="Ulangi password baru" autocomplete="new-password">${pwToggleHtml()}</div><div class="pw-hint" id="cp-confirm-hint">Ulangi password barunya di sini ya.</div><div class="field-err" id="cp-confirm-err">Konfirmasi harus sama dengan password baru.</div></div>
+      <div class="field"><label>Kata Sandi Saat Ini <span class="req">*</span></label><div class="input-icon-wrap pw no-licon"><input class="input" type="password" id="cp-current" placeholder="••••••••" autocomplete="current-password">${pwToggleHtml()}</div><div class="field-err" id="cp-current-err">Kata sandi saat ini wajib diisi.</div></div>
+      <div class="field"><label>Kata Sandi Baru <span class="req">*</span></label><div class="input-icon-wrap pw no-licon"><input class="input" type="password" id="cp-new" placeholder="Minimal 6 karakter" autocomplete="new-password">${pwToggleHtml()}</div><div class="pw-hint" id="cp-new-hint">Minimal 6 karakter agar lebih aman.</div><div class="field-err" id="cp-new-err">Kata sandi baru minimal 6 karakter.</div></div>
+      <div class="field"><label>Konfirmasi Kata Sandi Baru <span class="req">*</span></label><div class="input-icon-wrap pw no-licon"><input class="input" type="password" id="cp-confirm" placeholder="Ulangi kata sandi baru" autocomplete="new-password">${pwToggleHtml()}</div><div class="pw-hint" id="cp-confirm-hint">Ulangi kata sandi baru di sini.</div><div class="field-err" id="cp-confirm-err">Konfirmasi harus sama dengan kata sandi baru.</div></div>
     </form>`,
         actions: [{ label: 'Batal', cls: 'btn-outline' }, {
           label: 'Simpan', cls: 'btn-primary', close: false, onClick: (btn) => save(btn)
@@ -241,8 +344,8 @@
       function save(btn) {
         const cur = $('#cp-current'), nw = $('#cp-new'), cf = $('#cp-confirm');
         const okCur = validateField(cur, $('#cp-current-err'), [RULE_REQUIRED]);
-        const okNew = validateField(nw, $('#cp-new-err'), [{ test: v => v.length >= 6, msg: 'Password baru minimal 6 karakter.' }]);
-        const okCf = validateField(cf, $('#cp-confirm-err'), [{ test: v => v === nw.value, msg: 'Konfirmasi harus sama dengan password baru.' }]);
+        const okNew = validateField(nw, $('#cp-new-err'), [{ test: v => v.length >= 6, msg: 'Kata sandi baru minimal 6 karakter.' }]);
+        const okCf = validateField(cf, $('#cp-confirm-err'), [{ test: v => v === nw.value, msg: 'Konfirmasi harus sama dengan kata sandi baru.' }]);
         if (!okCur || !okNew || !okCf) return;
         const b = btn || $('#modal-foot .btn-primary');
         const restore = setBtnLoading(b, true, '<div class="spinner"></div><span>Menyimpan...</span>');
@@ -259,7 +362,7 @@
       });
       function updateCfHint() {
         const nwV = $('#cp-new').value, cfV = $('#cp-confirm').value;
-        if (!cfV) { cfHint.textContent = 'Ulangi password barunya di sini ya.'; cfHint.classList.remove('ok', 'bad'); return; }
+        if (!cfV) { cfHint.textContent = 'Ulangi kata sandi baru di sini.'; cfHint.classList.remove('ok', 'bad'); return; }
         const same = cfV === nwV;
         cfHint.textContent = same ? 'Sama, sip \u2713' : 'Belum sama nih, cek lagi ya.';
         cfHint.classList.toggle('ok', same);
@@ -269,8 +372,12 @@
       $('#modal-box form').addEventListener('submit', e => { e.preventDefault(); save($('#modal-foot .btn-primary')); });
     }
     function doLogout() {
-      resetToLoginScreen_();
-      Toast.show('info', 'Anda telah keluar.');
+      sessionRestoreEpoch_++;
+      clearOptimisticProfile_();
+      return AuthService.logout().then(() => {
+        resetToLoginScreen_();
+        Toast.show('info', 'Anda telah keluar.');
+      }).catch(err => { Toast.show('error', (err && err.message) || 'Logout gagal.'); });
     }
 
 

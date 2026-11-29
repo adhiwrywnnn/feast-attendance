@@ -12,6 +12,8 @@ export const DEFAULT_PBKDF2_ITERATIONS = 50_000;
 export const DEFAULT_PBKDF2_SALT_BYTES = 16;
 
 const encoder = new TextEncoder();
+const TEMP_PASSWORD_GROUPS = ['ABCDEFGHJKMNPQRSTUVWXYZ', 'abcdefghjkmnpqrstuvwxyz', '23456789', '!@#$%^&*_-'];
+const TEMP_PASSWORD_LENGTH = 12;
 
 function bytesToHex(bytes) {
   return [...new Uint8Array(bytes)]
@@ -23,6 +25,16 @@ function bytesToBase64Url(bytes) {
   let binary = '';
   for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function secureRandomIndex(length) {
+  const range = 0x1_0000_0000;
+  const limit = Math.floor(range / length) * length;
+  const value = new Uint32Array(1);
+  do {
+    crypto.getRandomValues(value);
+  } while (value[0] >= limit);
+  return value[0] % length;
 }
 
 function base64UrlToBytes(value) {
@@ -173,6 +185,18 @@ export function validatePasswordPolicy(password) {
     return 'Password harus mengandung huruf besar, huruf kecil, angka, dan simbol.';
   }
   return '';
+}
+
+/** Generate the legacy-compatible 12-character administrator reset password. */
+export function generateTemporaryPassword() {
+  const pool = TEMP_PASSWORD_GROUPS.join('');
+  const chars = TEMP_PASSWORD_GROUPS.map((group) => group[secureRandomIndex(group.length)]);
+  while (chars.length < TEMP_PASSWORD_LENGTH) chars.push(pool[secureRandomIndex(pool.length)]);
+  for (let index = chars.length - 1; index > 0; index -= 1) {
+    const other = secureRandomIndex(index + 1);
+    [chars[index], chars[other]] = [chars[other], chars[index]];
+  }
+  return chars.join('');
 }
 
 /** A valid legacy-shaped dummy keeps unknown-user verification timing comparable. */

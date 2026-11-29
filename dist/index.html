@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Feast Attendance System</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preload" as="style"
     href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap"
     onload="this.onload=null;this.rel='stylesheet'" crossorigin>
@@ -25,6 +26,7 @@
       --c-secondary: #C98A3B;
       --c-secondary-600: #A46B24;
       --c-secondary-100: #F6E9D4;
+      --c-avatar-foreground: #211F1B;
       --c-success: #3F7D53;
       --c-success-100: #E3F0E6;
       --c-warning: #C4831A;
@@ -74,6 +76,7 @@
       --c-secondary: #D9A85B;
       --c-secondary-600: #E4BC78;
       --c-secondary-100: #3A2F1D;
+      --c-avatar-foreground: #14140F;
       --c-success: #5DB57A;
       --c-success-100: #1E2C22;
       --c-warning: #D99A38;
@@ -357,7 +360,7 @@
 
     .field label {
       display: block;
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 600;
       color: var(--c-text-2);
       margin-bottom: var(--sp-2);
@@ -393,7 +396,7 @@
     }
 
     .field-err {
-      font-size: 12px;
+      font-size: 13px;
       color: var(--c-danger);
       margin-top: var(--sp-2);
       display: none;
@@ -537,12 +540,13 @@
       padding: 10px 16px;
       border-radius: var(--radius-md);
       border: 1px solid transparent;
-      font-size: 13px;
+      font-size: 14px;
       font-weight: 600;
       cursor: pointer;
       transition: .15s;
       white-space: nowrap;
-      line-height: 1;
+      line-height: 1.2;
+      min-height: 40px;
     }
 
     .btn .icon {
@@ -598,8 +602,9 @@
     }
 
     .btn-sm {
-      padding: 6px 11px;
-      font-size: 12px;
+      padding: 7px 11px;
+      font-size: 13px;
+      min-height: 34px;
     }
 
     .btn-block {
@@ -748,7 +753,7 @@
       height: 28px;
       border-radius: 50%;
       background: var(--c-secondary);
-      color: #fff;
+      color: var(--c-avatar-foreground);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -782,7 +787,7 @@
     }
 
     .nav-section-label {
-      font-size: 10.5px;
+      font-size: 12px;
       letter-spacing: .08em;
       text-transform: uppercase;
       color: var(--c-disabled);
@@ -802,6 +807,12 @@
       font-weight: 500;
       margin-bottom: 2px;
       position: relative;
+      width: 100%;
+      border: 0;
+      background: transparent;
+      font-family: inherit;
+      line-height: inherit;
+      text-align: left;
     }
 
     .nav-item .icon {
@@ -938,6 +949,12 @@
       }
     }
 
+    @media (min-width:769px) and (max-width:1200px) {
+      #dash-stats.dashboard-stats {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
     .card {
       background: var(--c-surface);
       border: 1px solid var(--c-border);
@@ -967,6 +984,59 @@
       padding: var(--sp-6);
     }
 
+    .admin-settings {
+      display: grid;
+      gap: var(--sp-5);
+    }
+
+    .admin-settings-group {
+      min-width: 0;
+    }
+
+    .admin-settings-group + .admin-settings-group {
+      padding-top: var(--sp-5);
+      border-top: 1px solid var(--c-border);
+    }
+
+    .admin-settings-group h3 {
+      font-size: 16px;
+    }
+
+    .admin-settings-group > p,
+    .admin-settings-advanced > p {
+      max-width: 70ch;
+      margin-top: 4px;
+      color: var(--c-text-2);
+      font-size: 13px;
+    }
+
+    .admin-settings-group .field:last-child {
+      margin-bottom: 0;
+    }
+
+    .admin-settings-advanced {
+      padding: var(--sp-4) 0;
+      border-top: 1px solid var(--c-border);
+      border-bottom: 1px solid var(--c-border);
+    }
+
+    .admin-settings-advanced summary {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .admin-settings-advanced[open] summary {
+      margin-bottom: var(--sp-4);
+    }
+
+    .admin-settings-advanced .admin-settings-group + .admin-settings-group {
+      margin-top: var(--sp-5);
+    }
+
     .stat-card {
       padding: var(--sp-6);
       display: flex;
@@ -981,7 +1051,7 @@
     }
 
     .stat-card .label {
-      font-size: 12px;
+      font-size: 13px;
       color: var(--c-text-2);
       font-weight: 600;
     }
@@ -1012,6 +1082,95 @@
 
     .delta.down {
       color: var(--c-danger);
+    }
+
+    .dash-status-icon[data-tone="success"] {
+      background: var(--c-success-100);
+      color: var(--c-success);
+    }
+
+    .dash-status-icon[data-tone="warning"] {
+      background: var(--c-warning-100);
+      color: var(--c-warning);
+    }
+
+    .dash-status-icon[data-tone="neutral"] {
+      background: var(--c-bg);
+      color: var(--c-text-2);
+    }
+
+    .dash-status-icon[data-tone="danger"] {
+      background: var(--c-danger-100);
+      color: var(--c-danger);
+    }
+
+    .dash-status-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--sp-2);
+    }
+
+    .dash-status-copy {
+      flex: 1 1 128px;
+      color: var(--c-text-2);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .dash-attendance-link {
+      flex: none;
+      min-height: 36px;
+      margin-left: auto;
+      padding-inline: var(--sp-2);
+    }
+
+    .dash-attendance-link .icon {
+      width: 14px;
+      height: 14px;
+    }
+
+    .dashboard-inline-error {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--sp-2);
+      color: var(--c-text-2);
+      font-size: 12px;
+    }
+
+    .dashboard-error {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-5);
+      max-width: 54rem;
+    }
+
+    .dashboard-error p {
+      margin-top: var(--sp-1);
+    }
+
+    @media (max-width:767px) {
+      .dash-attendance-link {
+        min-height: 44px;
+      }
+
+      .dashboard-error {
+        align-items: stretch;
+        flex-direction: column;
+      }
+
+      .dashboard-error .btn {
+        min-height: 44px;
+        justify-content: center;
+      }
+
+      .attendance-actions .btn {
+        min-height: 48px;
+      }
     }
 
     .badge {
@@ -1331,7 +1490,7 @@
     table.dt {
       width: 100%;
       border-collapse: collapse;
-      font-size: 13px;
+      font-size: 14px;
     }
 
     table.dt thead th {
@@ -1339,7 +1498,7 @@
       top: 0;
       background: var(--c-bg);
       text-align: left;
-      font-size: 11px;
+      font-size: 12px;
       letter-spacing: .04em;
       text-transform: uppercase;
       color: var(--c-text-2);
@@ -1898,8 +2057,22 @@
       gap: 3px;
       color: var(--c-text-2);
       cursor: pointer;
-      font-size: 10.5px;
+      min-width: 0;
+      min-height: 60px;
+      padding: 4px 2px;
+      border: 0;
+      background: transparent;
+      font-family: inherit;
+      font-size: 12px;
       font-weight: 600;
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+
+    .bn-item:focus-visible,
+    .nav-item:focus-visible {
+      outline: 2px solid var(--c-primary);
+      outline-offset: 2px;
     }
 
     .bn-item .icon {
@@ -1965,6 +2138,7 @@
     [data-theme="dark"] .ql-snow .ql-picker-label { color: var(--c-text-2); }
     [data-theme="dark"] .ql-snow .ql-picker-item { color: var(--c-text); }
    </style>
+
   <meta name="theme-color" content="#2F5D50">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1974,7 +2148,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" href="icons/icon-32.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <meta name="generator" content="build.mjs 202610081248">
+  <meta name="generator" content="build.mjs 202611280116">
 </head>
 
 <body>
@@ -1982,31 +2156,31 @@
   <!-- =========================================================
      LOGIN SCREEN
      ========================================================= -->
-  <div id="login-screen">
+  <div id="login-screen" style="display:none">
     <div class="login-brand">
       <div class="wordmark">Feast Uluwatu</div>
-      <div class="headline">Every shift,<br><em>on record.</em><br>Every hour, accounted for.</div>
-      <div class="foot-note">Feast Attendance System &middot; v1.0
+      <div class="headline">Setiap shift,<br><em>tercatat.</em><br>Setiap jam terhitung.</div>
+      <div class="foot-note">Feast Attendance System &middot; v1.0.0<!-- x-release-please-version -->
       </div>
     </div>
     <div class="login-form-wrap">
       <form class="login-form" id="login-form" novalidate>
-        <div class="eyebrow">Sign in</div>
+        <div class="eyebrow">Masuk</div>
         <h2>Feast Attendance</h2>
         <div class="field">
-          <label for="f-username">Username <span class="req">*</span></label>
+          <label for="f-username">Nama pengguna <span class="req">*</span></label>
           <div class="input-icon-wrap">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
               stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="8" r="4" />
               <path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6" />
             </svg>
-            <input class="input" id="f-username" placeholder="e.g. dewi.manager" autocomplete="username">
+            <input class="input" id="f-username" placeholder="mis. dewi.manager" autocomplete="username">
           </div>
-          <div class="field-err" id="err-username">Username wajib diisi.</div>
+          <div class="field-err" id="err-username">Nama pengguna wajib diisi.</div>
         </div>
         <div class="field">
-          <label for="f-password">Password <span class="req">*</span></label>
+          <label for="f-password">Kata sandi <span class="req">*</span></label>
           <div class="input-icon-wrap pw">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
               stroke-linecap="round" stroke-linejoin="round">
@@ -2014,8 +2188,8 @@
               <path d="M8 11V7a4 4 0 0 1 8 0v4" />
             </svg>
             <input class="input" type="password" id="f-password" placeholder="••••••••" autocomplete="current-password">
-            <button type="button" class="pw-toggle" id="pw-toggle" aria-label="Lihat password"
-              title="Lihat password" tabindex="-1">
+            <button type="button" class="pw-toggle" id="pw-toggle" aria-label="Tampilkan kata sandi"
+              title="Tampilkan kata sandi">
               <svg class="icon eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round">
                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
@@ -2045,7 +2219,7 @@
      ========================================================= -->
   <div id="app-shell">
     <header class="app-header">
-      <button class="icon-btn" id="btn-sidebar-toggle" aria-label="Toggle sidebar" title="Toggle sidebar">
+      <button class="icon-btn" id="btn-sidebar-toggle" aria-label="Buka atau tutup navigasi" title="Buka atau tutup navigasi">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
           stroke-linejoin="round">
           <line x1="3" y1="6" x2="21" y2="6" />
@@ -2059,7 +2233,7 @@
       <nav class="breadcrumb" id="breadcrumb"></nav>
       <div class="header-spacer"></div>
       <div class="header-actions">
-        <button class="icon-btn" id="btn-theme" title="Mode gelap" aria-label="Toggle tema gelap">
+        <button class="icon-btn" id="btn-theme" title="Mode gelap" aria-label="Ganti tema gelap">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
             stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
@@ -2087,16 +2261,16 @@
       </div>
     </header>
 
-    <aside class="app-sidebar" id="app-sidebar"></aside>
+    <nav class="app-sidebar" id="app-sidebar" aria-label="Navigasi utama"></nav>
 
     <main class="app-main" id="app-main"></main>
 
     <footer class="app-footer">
-      <span>&copy; 2026 Feast Uluwatu &middot; Feast Attendance System v1.0</span>
+      <span>&copy; 2026 Feast Uluwatu &middot; Feast Attendance System v1.0.0<!-- x-release-please-version --></span>
       <span class="mono" id="footer-clock">--:--:--</span>
     </footer>
 
-    <nav class="bottom-nav" id="bottom-nav"></nav>
+    <nav class="bottom-nav" id="bottom-nav" aria-label="Navigasi bawah"></nav>
   </div>
 
   <div id="toast-root"></div>
@@ -2240,12 +2414,12 @@
         backdrop.classList.add('show');
       },
       close() { $('#modal-backdrop').classList.remove('show'); },
-      confirm({ title, message, confirmLabel, danger, onConfirm }) {
+      confirm({ title, message, confirmLabel, danger, closeOnConfirm = true, onConfirm }) {
         Modal.open({
           title, bodyHtml: '<p>' + escapeHtml(message) + '</p>', danger,
           actions: [
             { label: 'Batal', cls: 'btn-outline' },
-            { label: confirmLabel || 'Konfirmasi', cls: danger ? 'btn-danger' : 'btn-primary', onClick: onConfirm }
+            { label: confirmLabel || 'Konfirmasi', cls: danger ? 'btn-danger' : 'btn-primary', close: closeOnConfirm, onClick: onConfirm }
           ]
         });
       }
@@ -2257,8 +2431,8 @@
     /* =========================================================
        BACKEND BRIDGE — dual-mode RPC
        - Hosted on GAS (rollback):  google.script.run (sandbox iframe)
-       - Hosted on Cloudflare Pages (primary, Fase 2+): POST /api/rpc,
-         proxied to the GAS doPost JSON dispatcher.
+       - Hosted on Cloudflare Pages: POST /api/rpc, routed to the active
+         backend (GAS in production, isolated API Worker in Preview).
        Both paths resolve with the raw function result and reject with an
        Error whose message preserves the backend's session-expiry text.
        ========================================================= */
@@ -2299,13 +2473,28 @@
     const delayRpc_ = (ms) => new Promise(resolve => setTimeout(resolve, ms));
     function gasCallRpc_(fnName, args, attempt) {
       attempt = attempt || 0;
+      const headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+      const csrfCookie = document.cookie.split(';')
+        .map(part => part.trim())
+        .find(part => part.startsWith('feast_csrf='));
+      if (csrfCookie) {
+        const value = csrfCookie.slice('feast_csrf='.length);
+        try { headers['X-CSRF-Token'] = decodeURIComponent(value); }
+        catch (e) { headers['X-CSRF-Token'] = value; }
+      }
       return fetch('/api/rpc', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        headers,
         body: JSON.stringify({ fn: fnName, args: args })
       })
         .then(res => {
           if (!res.ok) {
+            if (res.status === 401) {
+              const message = 'Sesi tidak valid. Silakan login ulang.';
+              forceReLogin_(message);
+              throw new Error(message);
+            }
             if (res.status >= 500 && retryableRpc_(fnName) && attempt < 2) {
               return delayRpc_(150 * (attempt + 1)).then(() => gasCallRpc_(fnName, args, attempt + 1));
             }
@@ -2352,8 +2541,9 @@
       attempt = attempt || 0;
       return fetch('/api/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password })
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({ username, password, bootstrap: true })
       })
         .then(res => {
           if (!res.ok) {
@@ -2385,9 +2575,43 @@
     function isSessionExpiredMessage_(message) {
       return /Sesi tidak valid|Sesi kedaluwarsa/.test(message || '');
     }
+    const OPTIMISTIC_PROFILE_KEY = 'feast_optimistic_profile';
+    const OPTIMISTIC_PROFILE_TTL = 6 * 60 * 60 * 1000;
+    function clearOptimisticProfile_() {
+      try { localStorage.removeItem(OPTIMISTIC_PROFILE_KEY); } catch (e) {}
+    }
+    function saveOptimisticProfile_(profile) {
+      try {
+        localStorage.setItem(OPTIMISTIC_PROFILE_KEY, JSON.stringify({
+          username: String(profile.username || ''),
+          fullName: String(profile.fullName || ''),
+          role: String(profile.role || ''),
+          department: String(profile.department || ''),
+          employeeId: String(profile.employeeId || ''),
+          savedAt: Date.now()
+        }));
+      } catch (e) {}
+    }
+    function readOptimisticProfile_() {
+      try {
+        const profile = JSON.parse(localStorage.getItem(OPTIMISTIC_PROFILE_KEY) || 'null');
+        const age = profile && Date.now() - profile.savedAt;
+        if (!profile || typeof profile.savedAt !== 'number' || !Number.isFinite(age) || age < 0 ||
+            age >= OPTIMISTIC_PROFILE_TTL || typeof profile.username !== 'string' || !profile.username ||
+            typeof profile.fullName !== 'string' || typeof profile.role !== 'string' ||
+            typeof profile.department !== 'string' || typeof profile.employeeId !== 'string' ||
+            !Object.prototype.hasOwnProperty.call(ROLE_PERMISSIONS, profile.role)) {
+          clearOptimisticProfile_();
+          return null;
+        }
+        return profile;
+      } catch (e) { clearOptimisticProfile_(); return null; }
+    }
     let sessionExpiryHandled_ = false;
     function resetToLoginScreen_() {
-      AuthService.logout().catch(() => { });
+      clearOptimisticProfile_();
+      clearPersistedCacheForCurrentUser_();
+      clearSensitivePersistedCache_();
       AppState.setUser(null); AppState.token = null; GAS_TOKEN = null; AppState.route = 'dashboard';
       EMPLOYEE_CACHE = []; EMP_BY_ID = {}; PENDING_COUNT = 0;
       cacheBust();
@@ -2403,7 +2627,11 @@
       setTimeout(() => { sessionExpiryHandled_ = false; }, 1500);
     }
 
-    const ROLE_LABEL = { Administrator: 'Administrator', Manager: 'Manager', Payroll: 'Payroll Admin', Employee: 'Employee' };
+    const ROLE_LABEL = { Administrator: 'Administrator', Manager: 'Manajer', Payroll: 'Admin Penggajian', Employee: 'Karyawan' };
+    const STATUS_LABEL = { 'On Time': 'Tepat waktu', Late: 'Terlambat', 'Early Leave': 'Pulang awal', Incomplete: 'Belum lengkap', Approved: 'Disetujui', Pending: 'Menunggu', Rejected: 'Ditolak', Published: 'Diterbitkan', Draft: 'Draf', 'On Call': 'Siaga', Valid: 'Sesuai' };
+    const STATUS_TONE = { 'On Time': 'success', Late: 'warning', 'Early Leave': 'warning', Incomplete: 'danger', Approved: 'success', Pending: 'warning', Rejected: 'danger', Published: 'success', Draft: 'warning', Libur: 'neutral', 'On Call': 'neutral', Valid: 'success' };
+    function statusLabel(status) { return STATUS_LABEL[status] || status; }
+    function statusToneFor(status) { return STATUS_TONE[status] || 'neutral'; }
     const OFF_SHIFT_CODES = ['OFF', 'EXOFF', 'DC', 'AL', 'UPL', 'PH'];
     function isOffShiftCode(code) { return OFF_SHIFT_CODES.includes(String(code || '').toUpperCase()); }
     function shiftClass(code) {
@@ -2469,7 +2697,9 @@
       const dateStart = fmtDateOnly2(r.DateStart), dateEnd = fmtDateOnly2(r.DateEnd);
       const range = r.DateStart ? (r.DateEnd && dateEnd !== dateStart ? fmtDate(r.DateStart) + ' – ' + fmtDate(r.DateEnd) : fmtDate(r.DateStart)) : '-';
       const tS = fmtTimeOnly(r.TimeStart), tE = fmtTimeOnly(r.TimeEnd);
-      const timeRange = r.TimeStart ? (r.TimeEnd && tE !== tS ? tS + ' – ' + tE : tS) : '';
+      const timeRange = r.Type === 'Correction'
+        ? [tS && 'Masuk: ' + tS, tE && 'Pulang: ' + tE].filter(Boolean).join(' · ')
+        : r.TimeStart ? (r.TimeEnd && tE !== tS ? tS + ' – ' + tE : tS) : '';
       return {
         id: r.RequestID, type: r.Type, employeeId: r.EmployeeID,
         employee: emp ? emp.fullName : r.EmployeeID, department: emp ? emp.department : '',
@@ -2477,6 +2707,7 @@
         colleague: r.ColleagueID || '', colleagueName: r.ColleagueName || '',
         hasAttachment: !!(r.Attachment && String(r.Attachment).trim()),
         reason: r.Reason, status: r.Status,
+        rejectionReason: r.RejectionReason || (r.Status === 'Rejected' && !/^\s*\[(?:Effect|Backfill)\]/.test(r.Notes || '') ? r.Notes || '' : ''), // Legacy rejections used Notes.
         approvedBy: r.ApprovedBy || '', approvedAt: r.ApprovedAt ? fmtDateTime(r.ApprovedAt) : ''
       };
     }
@@ -2518,12 +2749,20 @@
     }
 
     function refreshEmployeeCache() {
+      const sessionScope = sessionReadCacheScope_();
       return gasCall('listEmployees', GAS_TOKEN).then(rows => {
-        EMPLOYEE_CACHE = rows.map(adaptEmployee);
+        const employees = rows.map(adaptEmployee);
+        if (!sessionScope || sessionScope !== sessionReadCacheScope_()) return employees;
+        EMPLOYEE_CACHE = employees;
         EMP_BY_ID = {};
         EMPLOYEE_CACHE.forEach(e => EMP_BY_ID[e.id] = e);
         return EMPLOYEE_CACHE;
       });
+    }
+    function invalidateEmployeeDirectoryCache_() {
+      invalidateSessionReadCache_('emp:');
+      EMPLOYEE_CACHE = [];
+      EMP_BY_ID = {};
     }
     function refreshPendingCount() {
       if (!AppState.permissions.includes('approvals')) { PENDING_COUNT = 0; return Promise.resolve(0); }
@@ -2582,13 +2821,38 @@
     const CACHE_MAX_TOTAL = 2 * 1024 * 1024;
     const CACHE_MAX_ENTRY = 256 * 1024;
     /* Sensitive cache keys that must NEVER be persisted to localStorage —
-       they contain payroll, admin, attendance and report data (plaintext PII).
+       they contain employee, payroll, admin, attendance and report data (PII).
        In-memory SWR caching still works; only the disk mirror is skipped. */
-    const PERSIST_BLOCK_PREFIXES = ['admin:', 'report:', 'pay:', 'att:', 'req:', 'audit'];
+    const PERSIST_BLOCK_PREFIXES = ['admin:', 'report:', 'pay:', 'emp:', 'dashboard', 'att:', 'req:', 'audit'];
     let cachePersistTimer_ = null;
 
     function cacheUserName_() { return (AppState.user && AppState.user.username) || '__anon'; }
     function cacheStoreKey_(k) { return cacheUserName_() + ':' + k; }
+
+    function clearPersistedCacheForCurrentUser_() {
+      try {
+        const all = JSON.parse(localStorage.getItem(CACHE_STORE_KEY) || '{}');
+        const prefix = cacheUserName_() + ':';
+        Object.keys(all).forEach(k => { if (k.startsWith(prefix)) delete all[k]; });
+        localStorage.setItem(CACHE_STORE_KEY, JSON.stringify(all));
+      } catch (e) {}
+    }
+
+    function clearSensitivePersistedCache_() {
+      try {
+        const all = JSON.parse(localStorage.getItem(CACHE_STORE_KEY) || '{}');
+        let changed = false;
+        Object.keys(all).forEach(k => {
+          const separator = k.indexOf(':');
+          const storedKey = separator < 0 ? k : k.slice(separator + 1);
+          if (PERSIST_BLOCK_PREFIXES.some(p => storedKey.startsWith(p))) {
+            delete all[k];
+            changed = true;
+          }
+        });
+        if (changed) localStorage.setItem(CACHE_STORE_KEY, JSON.stringify(all));
+      } catch (e) {}
+    }
 
     function loadPersistedCache_() {
       try {
@@ -2596,15 +2860,23 @@
         if (!raw) return;
         const all = JSON.parse(raw);
         const prefix = cacheUserName_() + ':';
+        let removedSensitive = false;
         Object.keys(all).forEach(k => {
+          const separator = k.indexOf(':');
+          const storedKey = separator < 0 ? k : k.slice(separator + 1);
+          if (PERSIST_BLOCK_PREFIXES.some(p => storedKey.startsWith(p))) {
+            delete all[k];
+            removedSensitive = true;
+            return;
+          }
           if (k.indexOf(prefix) !== 0) return;
           const key = k.slice(prefix.length);
-          if (PERSIST_BLOCK_PREFIXES.some(p => key.startsWith(p))) return; // legacy sensitive entries: ignore
           const e = all[k];
           if (e && e.v !== undefined && DATA_CACHE[key] === undefined) {
             DATA_CACHE[key] = { t: Number(e.t) || 0, v: e.v };
           }
         });
+        if (removedSensitive) localStorage.setItem(CACHE_STORE_KEY, JSON.stringify(all));
       } catch (e) {}
     }
 
@@ -2646,27 +2918,30 @@
 
     function cachedCall(key, ttlMs, loader) {
       const now = Date.now();
+      const scope = sessionReadCacheScope_();
       const hit = DATA_CACHE[key];
       if (hit && hit.v !== undefined && hit.v !== null) {
         if (now - hit.t < ttlMs) return Promise.resolve(hit.v);
         if (!SWR_REFRESHING[key]) {
           SWR_REFRESHING[key] = true;
-          Promise.resolve(loader()).then(v => { storeCache_(key, v, Date.now()); }).catch(() => { }).then(() => { delete SWR_REFRESHING[key]; });
+          Promise.resolve(loader()).then(v => { if (scope === sessionReadCacheScope_()) storeCache_(key, v, Date.now()); }).catch(() => { }).then(() => { delete SWR_REFRESHING[key]; });
         }
         return Promise.resolve(hit.v);
       }
       delete DATA_CACHE[key];
       return Promise.resolve(loader()).then(v => {
         if (v === undefined || v === null) throw new Error('Respons kosong dari server (' + key + '). Muat ulang halaman (Ctrl+Shift+R) lalu coba lagi.');
-        storeCache_(key, v, now);
+        if (scope === sessionReadCacheScope_()) storeCache_(key, v, now);
         return v;
       });
     }
     function cacheBust(keyPrefix) {
       if (keyPrefix === undefined) {
+        invalidateSessionReadCache_();
         Object.keys(DATA_CACHE).forEach(k => delete DATA_CACHE[k]);
         return;
       }
+      invalidateSessionReadCache_(keyPrefix);
       Object.keys(DATA_CACHE).forEach(k => { if (k === keyPrefix || k.startsWith(keyPrefix)) delete DATA_CACHE[k]; });
       try {
         const raw = localStorage.getItem(CACHE_STORE_KEY);
@@ -2683,12 +2958,69 @@
       } catch (e) {}
     }
 
+    /* Sensitive legacy view reads stay in memory for one authenticated page
+       session. Unlike cachedCall(), this cache is never mirrored to storage. */
+    let SESSION_READ_CACHE = Object.create(null);
+    let SESSION_READ_CACHE_SCOPE = null;
+    function sessionReadCacheScope_() {
+      const user = AppState.user;
+      if (!user) return null;
+      return JSON.stringify([user.username || '', user.employeeId || '', user.role || '', AppState.sessionGeneration]);
+    }
+    function clearSessionReadCache_() {
+      SESSION_READ_CACHE = Object.create(null);
+      SESSION_READ_CACHE_SCOPE = sessionReadCacheScope_();
+    }
+    function cachedSessionReadCall_(key, ttlMs, loader) {
+      const scope = sessionReadCacheScope_();
+      if (!scope) return Promise.resolve().then(loader);
+      if (SESSION_READ_CACHE_SCOPE !== scope) {
+        SESSION_READ_CACHE = Object.create(null);
+        SESSION_READ_CACHE_SCOPE = scope;
+      }
+      const current = SESSION_READ_CACHE[key];
+      if (current && current.promise) return current.promise;
+      if (current && current.value !== undefined && current.value !== null && Date.now() - current.t < ttlMs) {
+        return Promise.resolve(current.value);
+      }
+
+      const pending = {};
+      const request = Promise.resolve().then(loader).then(value => {
+        if (SESSION_READ_CACHE_SCOPE === scope && sessionReadCacheScope_() === scope && SESSION_READ_CACHE[key] === pending) {
+          if (value !== undefined && value !== null) SESSION_READ_CACHE[key] = { t: Date.now(), value };
+          else delete SESSION_READ_CACHE[key];
+        }
+        return value;
+      }, error => {
+        if (SESSION_READ_CACHE[key] === pending) delete SESSION_READ_CACHE[key];
+        throw error;
+      });
+      pending.promise = request;
+      SESSION_READ_CACHE[key] = pending;
+      return request;
+    }
+    function invalidateSessionReadCache_(keyPrefix) {
+      if (keyPrefix === undefined) {
+        clearSessionReadCache_();
+        return;
+      }
+      Object.keys(SESSION_READ_CACHE).forEach(key => {
+        if (key === keyPrefix || key.startsWith(keyPrefix)) delete SESSION_READ_CACHE[key];
+      });
+    }
+
     /* =========================================================
        APP STATE
        ========================================================= */
     const AppState = {
-      user: null, token: null, permissions: [], route: 'dashboard', rosterMonth: (() => { const n = new Date(); const m = n.getDate() >= 26 ? n.getMonth() + 1 : n.getMonth(); const y = n.getFullYear() + (m > 11 ? 1 : 0); return { month: m % 12, year: y }; })(), filters: {}, ui: { sidebarCollapsed: false },
-      setUser(u) { this.user = u; EventBus.emit('state:user', u); }
+      user: null, token: null, sessionGeneration: 0, permissions: [], route: 'dashboard', rosterMonth: (() => { const n = new Date(); const m = n.getDate() >= 26 ? n.getMonth() + 1 : n.getMonth(); const y = n.getFullYear() + (m > 11 ? 1 : 0); return { month: m % 12, year: y }; })(), filters: {}, ui: { sidebarCollapsed: false },
+      setUser(u) {
+        this.sessionGeneration++;
+        this.user = u;
+        clearSessionReadCache_();
+        EMPLOYEE_CACHE = []; EMP_BY_ID = {};
+        EventBus.emit('state:user', u);
+      }
     };
 
     const ROLE_PERMISSIONS = {
@@ -2806,7 +3138,7 @@
       /* Keep the backend in sync when the browser rotates the subscription
          (fires on load, focus and visibility — covers the SW re-subscribe). */
       async function resync() {
-        if (!supported() || !GAS_TOKEN) return;
+        if (!supported() || !AppState.user) return;
         const reg = await swReg().catch(() => null);
         if (!reg) return;
         const sub = await reg.pushManager.getSubscription().catch(() => null);
@@ -2822,7 +3154,7 @@
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', (e) => {
         if (e.data && e.data.type === 'push-sub-changed' && e.data.subscription) {
-          if (GAS_TOKEN) gasCall('savePushSubscription', GAS_TOKEN, e.data.subscription).catch(() => {});
+          if (AppState.user) gasCall('savePushSubscription', GAS_TOKEN, e.data.subscription).catch(() => {});
         }
         if (e.data && e.data.type === 'push-received') {
           console.log('[push-received]', e.data.payload);
@@ -2915,7 +3247,18 @@
     const AuthService = {
       login(username, password) { return authLogin_(username, password); },
       loginWithDashboard(username, password) { return gasCall('loginWithDashboard', username, password); },
-      logout() { return gasCall('logout', GAS_TOKEN); },
+      logout() {
+        if (typeof google !== 'undefined' && google.script && google.script.run) return gasCall('logout', GAS_TOKEN);
+        const csrf = document.cookie.split(';').map(p => p.trim()).find(p => p.startsWith('feast_csrf='));
+        return fetch('/api/auth/logout', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf ? csrf.slice('feast_csrf='.length) : '' }
+        }).then(async res => {
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || 'Logout gagal.');
+          return data.result;
+        });
+      },
       changePassword(currentPassword, newPassword) { return gasCall('changePassword', GAS_TOKEN, currentPassword, newPassword); },
       changeUsername(newUsername) { return gasCall('changeUsername', GAS_TOKEN, newUsername); },
       updateProfilePhoto(photoDataUri) { return gasCall('updateProfilePhoto', GAS_TOKEN, photoDataUri); },
@@ -2932,11 +3275,11 @@
       locationConfig() { return cachedCall('cfg:loc', 60000, () => gasCall('getLocationConfig', GAS_TOKEN)); }
     };
     const EmployeeService = {
-      list() { return refreshEmployeeCache(); },
-      add(data) { return gasCall('addEmployee', GAS_TOKEN, data).then(r => { cacheBust('dashboard'); return r; }); },
-      update(id, patch) { return gasCall('updateEmployee', GAS_TOKEN, id, patch).then(r => { cacheBust('dashboard'); return r; }); },
-      deactivate(id) { return gasCall('deactivateEmployee', GAS_TOKEN, id).then(r => { cacheBust('dashboard'); return r; }); },
-      bulkImport(rows) { return gasCall('bulkImportEmployees', GAS_TOKEN, rows).then(r => { cacheBust('dashboard'); return r; }); }
+      list() { return cachedSessionReadCall_('emp:list', 30000, refreshEmployeeCache); },
+      add(data) { return gasCall('addEmployee', GAS_TOKEN, data).then(r => { invalidateEmployeeDirectoryCache_(); cacheBust('dashboard'); return r; }); },
+      update(id, patch) { return gasCall('updateEmployee', GAS_TOKEN, id, patch).then(r => { invalidateEmployeeDirectoryCache_(); cacheBust('dashboard'); return r; }); },
+      deactivate(id) { return gasCall('deactivateEmployee', GAS_TOKEN, id).then(r => { invalidateEmployeeDirectoryCache_(); cacheBust('dashboard'); return r; }); },
+      bulkImport(rows) { return gasCall('bulkImportEmployees', GAS_TOKEN, rows).then(r => { invalidateEmployeeDirectoryCache_(); cacheBust('dashboard'); return r; }); }
     };
     const RosterService = {
       get(month, year) {
@@ -2961,15 +3304,15 @@
       create(payload) { return gasCall('createRequest', GAS_TOKEN, payload).then(r => { cacheBust('req:'); cacheBust('dashboard'); cacheBust('notifs'); cacheBust('leave:'); return r; }); },
       pendingApprovals() { return cachedCall('req:pending', 20000, () => gasCall('pendingApprovals', GAS_TOKEN).then(rows => rows.map(adaptRequestRow))); },
       approve(id) { return gasCall('approveRequest', GAS_TOKEN, id).then(r => { cacheBust('req:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
-      reject(id, notes) { return gasCall('rejectRequest', GAS_TOKEN, id, notes).then(r => { cacheBust('req:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
+      reject(id, rejectionReason) { return gasCall('rejectRequest', GAS_TOKEN, id, rejectionReason).then(r => { cacheBust('req:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
       getAttachment(id) { return gasCall('getRequestAttachment', GAS_TOKEN, id); },
       previewSwap(date, colleagueId) { return gasCall('previewShiftSwap', GAS_TOKEN, date, colleagueId); }
     };
     const PayrollService = {
-      history() { return cachedCall('pay:history', 30000, () => gasCall('listPayrollHistory', GAS_TOKEN).then(rows => rows.map(adaptPayrollRow))); },
+      history() { return cachedSessionReadCall_('pay:history', 30000, () => gasCall('listPayrollHistory', GAS_TOKEN).then(rows => rows.map(adaptPayrollRow))); },
       import(period, rows) { return gasCall('importPayroll', GAS_TOKEN, period, rows).then(r => { cacheBust('pay:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
       publish(id) { return gasCall('publishPayroll', GAS_TOKEN, id).then(r => { cacheBust('pay:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
-      myPayslips() { return cachedCall('pay:slips', 30000, () => gasCall('myPayslips', GAS_TOKEN).then(rows => rows.map(adaptPayslipRow))); },
+      myPayslips() { return cachedSessionReadCall_('pay:slips', 30000, () => gasCall('myPayslips', GAS_TOKEN).then(rows => rows.map(adaptPayslipRow))); },
       downloadPdf(id) { return gasCall('downloadPayslipPdf', GAS_TOKEN, id); },
       pdfData(id) { return gasCall('payslipPdfData', GAS_TOKEN, id); },
       pdfAssets() { return gasCall('payslipPdfAssets', GAS_TOKEN); },
@@ -3039,10 +3382,25 @@
       }
     };
     const DashboardService = {
+      prime(d) {
+        const scope = sessionReadCacheScope_();
+        if (!scope || !d || typeof d !== 'object') return;
+        return cachedSessionReadCall_('dashboard', 60000, () => {
+          if (scope === sessionReadCacheScope_() && Array.isArray(d.employees) && d.employees.length) {
+            try {
+              EMPLOYEE_CACHE = d.employees.map(adaptEmployee);
+              EMP_BY_ID = {};
+              EMPLOYEE_CACHE.forEach(e => EMP_BY_ID[e.id] = e);
+            } catch (e) {}
+          }
+          return d;
+        });
+      },
       get() {
-        return cachedCall('dashboard', 60000, () => {
+        const sessionScope = sessionReadCacheScope_();
+        return cachedSessionReadCall_('dashboard', 60000, () => {
           function hydrate(d) {
-            if (d && Array.isArray(d.employees) && d.employees.length) {
+            if (sessionScope && sessionScope === sessionReadCacheScope_() && d && Array.isArray(d.employees) && d.employees.length) {
               try {
                 EMPLOYEE_CACHE = d.employees.map(adaptEmployee);
                 EMP_BY_ID = {};
@@ -3065,7 +3423,7 @@
           });
         });
       },
-      getFull() { return cachedCall('dashboard_full', 60000, () => gasCall('getDashboardData', GAS_TOKEN)); },
+      getFull() { return cachedSessionReadCall_('dashboard:full', 60000, () => gasCall('getDashboardData', GAS_TOKEN)); },
       notifications() { return cachedCall('notifs', 15000, () => gasCall('getNotifications', GAS_TOKEN)); }
     };
     function timeAgo(iso) {
@@ -5491,16 +5849,16 @@ var qrcode = function() {
     <div class="page-head">
       <div><h1>Selamat datang, ${escapeHtml(u.fullName.split(' ')[0])}</h1><div class="sub">${fmtDate(new Date())} &middot; ${ROLE_LABEL[u.role]} &middot; ${escapeHtml(u.department || '-')}</div></div>
     </div>
-    <div id="dash-stats" class="grid grid-3" style="margin-bottom:var(--sp-7);"><div class="section-loader"><div class="spinner"></div></div></div>
+    <div id="dash-stats" class="grid grid-3 dashboard-stats" style="margin-bottom:var(--sp-7);"><div class="section-loader"><div class="spinner"></div></div></div>
     <div class="grid grid-2">
-      <div class="card"><div class="card-head"><h3>${ic('approval')} ${isEmployee ? 'Pengajuan Saya yang Tertunda' : 'Pending Approvals'}</h3><button class="btn btn-ghost btn-sm" data-go="${isEmployee ? 'requests' : 'approvals'}">Lihat semua</button></div>
+      <div class="card"><div class="card-head"><h3>${ic('approval')} ${isEmployee ? 'Pengajuan Saya yang Tertunda' : 'Persetujuan Tertunda'}</h3><button class="btn btn-ghost btn-sm" data-go="${isEmployee ? 'requests' : 'approvals'}">Lihat semua</button></div>
         <div class="card-body" id="dash-approvals"><div class="section-loader"><div class="spinner"></div></div></div></div>
       <div class="card"><div class="card-head"><h3>${ic('info')} Notifikasi Terbaru</h3></div>
         <div class="card-body" id="dash-notif"><div class="section-loader"><div class="spinner"></div></div></div></div>
     </div>`;
       $$('[data-go]', main).forEach(el => el.onclick = () => navigate(el.dataset.go));
 
-      DashboardService.get().then(d => {
+      return DashboardService.get().then(d => {
         const todayRec = d.todayRecord || null;
         const todayCode = d.todayShiftCode || null;
         const todayShiftLabel = !todayCode ? 'Tidak Terjadwal' : isOffShiftCode(todayCode) ? 'Libur' : todayCode;
@@ -5508,13 +5866,29 @@ var qrcode = function() {
         PENDING_COUNT = isEmployee ? 0 : (d.pendingCount || 0);
         updateNotifDot();
 
+        const todayStatus = todayRec ? String(todayRec.Status || '') : '';
+        const statusTone = todayRec ? statusToneFor(todayStatus) : 'neutral';
+        const displayStatus = todayRec ? statusLabel(todayStatus) : 'Belum absen';
+        const checkInTime = todayRec && todayRec.CheckInTime ? escapeHtml(todayRec.CheckInTime) : '';
+        const statusNote = !todayRec ? 'Belum ada absensi tercatat hari ini' : ({
+          'On Time': checkInTime ? `Kehadiran tercatat tepat waktu · ${checkInTime}` : 'Kehadiran tercatat tepat waktu',
+          'Late': checkInTime ? `Terlambat masuk · ${checkInTime}` : 'Terlambat masuk',
+          'Early Leave': 'Pulang lebih awal dari jadwal',
+          'Incomplete': 'Absensi hari ini belum lengkap'
+        }[todayStatus] || 'Status kehadiran hari ini');
+        const canViewAttendance = (AppState.permissions || []).includes('attendance');
+
         const statCards = [
-          `<div class="card stat-card"><div class="top"><span class="label">Status Hari Ini</span><div class="icon-badge" style="background:var(--c-success-100);color:var(--c-success);">${ic('attendance')}</div></div><div class="value" style="font-size:20px;">${todayRec ? todayRec.Status : 'Belum Clock-in'}</div><span class="delta up">On schedule</span></div>`,
-          `<div class="card stat-card"><div class="top"><span class="label">Shift Sekarang</span><div class="icon-badge" style="background:var(--c-info-100);color:var(--c-info);">${ic('clock')}</div></div><div class="value" style="font-size:20px;">${todayShiftLabel}</div></div>`,
-          `<div class="card stat-card"><div class="top"><span class="label">Persetujuan Tertunda</span><div class="icon-badge" style="background:var(--c-warning-100);color:var(--c-warning);">${ic('approval')}</div></div><div class="value">${pendingItems.length}</div><span class="text-2" style="font-size:12px;">Leave / Overtime / Correction</span></div>`,
+          `<div class="card stat-card"><div class="top"><span class="label">Status Hari Ini</span><div class="icon-badge dash-status-icon" data-tone="${statusTone}">${ic('attendance')}</div></div><div class="value" style="font-size:20px;">${escapeHtml(displayStatus)}</div><div class="dash-status-meta"><span class="dash-status-copy">${statusNote}</span>${canViewAttendance ? `<button type="button" class="btn btn-ghost btn-sm dash-attendance-link">${todayRec ? 'Lihat absensi' : 'Buka absensi'}${ic('chevronRight')}</button>` : ''}</div></div>`,
+          `<div class="card stat-card"><div class="top"><span class="label">Shift Hari Ini</span><div class="icon-badge" style="background:var(--c-info-100);color:var(--c-info);">${ic('clock')}</div></div><div class="value" style="font-size:20px;">${todayShiftLabel}</div></div>`,
+          `<div class="card stat-card"><div class="top"><span class="label">Persetujuan Tertunda</span><div class="icon-badge" style="background:var(--c-warning-100);color:var(--c-warning);">${ic('approval')}</div></div><div class="value">${pendingItems.length}</div><span class="text-2" style="font-size:13px;">Menunggu persetujuan</span></div>`,
         ];
         const statsEl = $('#dash-stats');
-        if (statsEl) statsEl.innerHTML = statCards.join('');
+        if (statsEl) {
+          statsEl.innerHTML = statCards.join('');
+          const attendanceLink = $('.dash-attendance-link', statsEl);
+          if (attendanceLink) attendanceLink.onclick = () => navigate('attendance');
+        }
 
         const apprEl = $('#dash-approvals');
         if (apprEl) {
@@ -5546,13 +5920,27 @@ var qrcode = function() {
           if (Array.isArray(d.notifications)) {
             renderNotifs(d.notifications);
           } else {
-            DashboardService.notifications().then(renderNotifs).catch(() => {
-              if (notifEl) notifEl.innerHTML = '<div class="text-2">Belum ada notifikasi.</div>';
-            });
+            function loadNotifs(button) {
+              if (button) { button.disabled = true; button.textContent = 'Memuat...'; }
+              DashboardService.notifications().then(renderNotifs).catch(() => {
+                if (!notifEl) return;
+                notifEl.innerHTML = '<div class="dashboard-inline-error" role="alert"><span>Notifikasi tidak dapat dimuat.</span><button type="button" class="btn btn-ghost btn-sm" data-retry-notifs>Coba lagi</button></div>';
+                const retryButton = $('[data-retry-notifs]', notifEl);
+                if (retryButton) retryButton.onclick = () => loadNotifs(retryButton);
+              });
+            }
+            loadNotifs();
           }
         }
         renderSidebar();
-      }).catch(err => Toast.show('error', err.message));
+      }).catch(err => {
+        if (AppState.route !== 'dashboard') return;
+        $$('.grid', main).forEach(el => el.remove());
+        main.insertAdjacentHTML('beforeend', `<div class="card card-pad dashboard-error" role="alert"><div><h3>Dashboard belum dapat dimuat</h3><p class="text-2">Periksa koneksi, lalu coba lagi. Jika sesi berakhir, masuk kembali.</p></div><button type="button" class="btn btn-primary" id="dash-retry">Coba lagi</button></div>`);
+        const retryButton = $('#dash-retry', main);
+        if (retryButton) retryButton.onclick = () => renderDashboard(main);
+        Toast.show('error', err.message);
+      });
     }
 
 
@@ -5585,20 +5973,19 @@ var qrcode = function() {
     function renderAttendance(main) {
       const isEmployee = AppState.user.role === 'Employee';
       const historyStatusBadge = (r) => {
-        if (r.status === 'On Time') return '<span class="badge badge-success">On Time</span>';
+        if (r.status === 'On Time') return `<span class="badge badge-${statusToneFor(r.status)}">${statusLabel(r.status)}</span>`;
         if (r.status === 'Late') {
-          let label = `Late · ${r.lateMin || 0}m`;
-          if (r.earlyMin) label += ` · Pulang awal ${r.earlyMin}m`;
-          return `<span class="badge badge-warning">${label}</span>`;
+          let label = `${statusLabel(r.status)} · ${r.lateMin || 0} menit`;
+          if (r.earlyMin) label += ` · Pulang awal ${r.earlyMin} menit`;
+          return `<span class="badge badge-${statusToneFor(r.status)}">${label}</span>`;
         }
-        if (r.status === 'Early Leave') return `<span class="badge badge-warning">Early Leave · ${r.earlyMin || 0}m</span>`;
-        if (r.status === 'Incomplete') return '<span class="badge badge-danger">Incomplete</span>';
-        return `<span class="badge badge-neutral">${r.status}</span>`;
+        if (r.status === 'Early Leave') return `<span class="badge badge-${statusToneFor(r.status)}">${statusLabel(r.status)} · ${r.earlyMin || 0} menit</span>`;
+        return `<span class="badge badge-${statusToneFor(r.status)}">${statusLabel(r.status)}</span>`;
       };
       const historyGpsBadge = (r) => !r.checkIn ? '<span class="text-2">—</span>'
-        : (r.gps === 'Valid' ? '<span class="badge badge-success">Valid</span>' : '<span class="badge badge-danger">Rejected</span>');
+        : (r.gps === 'Valid' ? `<span class="badge badge-${statusToneFor('Valid')}">${statusLabel('Valid')}</span>` : `<span class="badge badge-${statusToneFor('Rejected')}">${statusLabel('Rejected')}</span>`);
       main.innerHTML = `
-    <div class="page-head"><div><h1>Attendance</h1><div class="sub">Rekam kehadiran berbasis GPS</div></div></div>
+    <div class="page-head"><div><h1>Kehadiran</h1><div class="sub">Rekam kehadiran berbasis GPS</div></div></div>
     <div class="grid grid-2" style="margin-bottom:var(--sp-7);align-items:stretch;">
       <div class="card gps-panel">
         <div class="radar"><div class="pulse"></div><div class="ring"></div><div class="ring"></div><div class="ring"></div><div class="core">${ic('gps')}</div></div>
@@ -5612,9 +5999,9 @@ var qrcode = function() {
       </div>
       <div class="card card-pad" style="display:flex;flex-direction:column;">
         <h3 style="margin-bottom:var(--sp-4);">Aksi Kehadiran</h3>
-        <div style="display:flex;gap:var(--sp-3);margin-top:auto;">
-          <button class="btn btn-primary btn-block" id="btn-checkin" disabled>${ic('checkin')}<span>Clock In</span></button>
-          <button class="btn btn-outline btn-block" id="btn-checkout" disabled>${ic('checkout')}<span>Clock Out</span></button>
+        <div class="attendance-actions" style="display:flex;gap:var(--sp-3);margin-top:auto;">
+          <button class="btn btn-primary btn-block" id="btn-checkin" disabled>${ic('checkin')}<span>Absen Masuk</span></button>
+          <button class="btn btn-outline btn-block" id="btn-checkout" disabled>${ic('checkout')}<span>Absen Pulang</span></button>
         </div>
       </div>
     </div>
@@ -5820,7 +6207,7 @@ var qrcode = function() {
         const isIn = mode === 'in';
         let modalSelfie = null;
         Modal.open({
-          title: isIn ? 'Konfirmasi Clock In' : 'Konfirmasi Clock Out',
+          title: isIn ? 'Konfirmasi absen masuk' : 'Konfirmasi absen pulang',
           size: 'md',
           bodyHtml: `
         <div class="text-2" style="font-size:12px;margin-bottom:var(--sp-4);">Ambil selfie sebagai bukti kehadiran. Lokasi &amp; radius diverifikasi saat submit.</div>
@@ -5831,7 +6218,7 @@ var qrcode = function() {
         <div class="field" style="margin-top:var(--sp-4);"><label>Keterangan (opsional)</label><textarea class="input" id="cm-note" rows="3" maxlength="500" placeholder="Catatan untuk absensi ini..."></textarea></div>`,
           actions: [
             { label: 'Batal', cls: 'btn-outline' },
-            { label: isIn ? 'Submit Clock In' : 'Submit Clock Out', cls: 'btn-primary', close: false, onClick: (btn) => {
+            { label: isIn ? 'Absen Masuk' : 'Absen Pulang', cls: 'btn-primary', close: false, onClick: (btn) => {
               if (!modalSelfie) { Toast.show('error', 'Selfie wajib diambil sebelum submit.'); return; }
               const submitBtn = btn || $$('#modal-foot button').pop();
               if (!submitBtn) return;
@@ -5899,8 +6286,8 @@ var qrcode = function() {
         columns: isEmployee ? [
           { key: 'date', label: 'Tanggal', sortable: true, render: r => fmtDate(r.date) },
           { key: 'shift', label: 'Shift' },
-          { key: 'checkIn', label: 'Clock In' },
-          { key: 'checkOut', label: 'Clock Out', render: r => r.checkOut || '<span class="text-2">—</span>' },
+          { key: 'checkIn', label: 'Absen Masuk' },
+          { key: 'checkOut', label: 'Absen Pulang', render: r => r.checkOut || '<span class="text-2">—</span>' },
           { key: 'status', label: 'Status', render: r => historyStatusBadge(r) },
           { key: 'gps', label: 'GPS', render: r => historyGpsBadge(r) },
           photoCol
@@ -5909,8 +6296,8 @@ var qrcode = function() {
           { key: 'department', label: 'Departemen', sortable: true },
           { key: 'date', label: 'Tanggal', sortable: true, render: r => fmtDate(r.date) },
           { key: 'shift', label: 'Shift' },
-          { key: 'checkIn', label: 'Clock In' },
-          { key: 'checkOut', label: 'Clock Out', render: r => r.checkOut || '<span class="text-2">—</span>' },
+          { key: 'checkIn', label: 'Absen Masuk' },
+          { key: 'checkOut', label: 'Absen Pulang', render: r => r.checkOut || '<span class="text-2">—</span>' },
           { key: 'status', label: 'Status', render: r => historyStatusBadge(r) },
           { key: 'gps', label: 'GPS', render: r => historyGpsBadge(r) },
           photoCol
@@ -5925,7 +6312,7 @@ var qrcode = function() {
           const item = (src, label, note) => `<div><div class="text-2" style="font-size:11px;margin-bottom:var(--sp-2);">${label}</div>${src ? `<img src="${src}" style="width:100%;max-height:60vh;object-fit:contain;border-radius:var(--radius-md);display:block;box-shadow:var(--shadow-md);">` : '<div class="text-2">Tidak ada foto</div>'}${note ? `<div class="text-2" style="font-size:11px;margin-top:var(--sp-2);"><span style="font-weight:600;">Keterangan:</span> ${escapeHtml(note)}</div>` : ''}</div>`;
           if (!p || (!p.checkIn && !p.checkOut)) { Toast.show('error', 'Tidak ada foto untuk data ini.'); return; }
           Modal.open({
-            title: 'Foto Absensi', size: 'lg', bodyHtml: `<div class="grid grid-2" style="gap:var(--sp-4);">${item(p.checkIn, 'Clock In', p.checkInNote)}${item(p.checkOut, 'Clock Out', p.checkOutNote)}</div>`,
+            title: 'Foto Absensi', size: 'lg', bodyHtml: `<div class="grid grid-2" style="gap:var(--sp-4);">${item(p.checkIn, 'Absen Masuk', p.checkInNote)}${item(p.checkOut, 'Absen Pulang', p.checkOutNote)}</div>`,
             actions: [{ label: 'Tutup', cls: 'btn-outline' }]
           });
         }).catch(err => Toast.show('error', err.message));
@@ -5945,9 +6332,9 @@ var qrcode = function() {
       const canEdit = ['Administrator'].includes(AppState.user.role);
       main.innerHTML = `
     <div class="page-head">
-      <div><h1>Employee Directory</h1><div class="sub">Kitchen, Bar, Floor, Administration, General</div></div>
+      <div><h1>Daftar Karyawan</h1><div class="sub">Kitchen, Bar, Floor, Administration, General</div></div>
       <div class="page-head-actions">
-        ${canEdit ? `<button class="btn btn-outline" id="btn-bulk-import-emp">${ic('import')}<span>Bulk Import</span></button><button class="btn btn-primary" id="btn-add-emp">${ic('plus')}<span>Tambah Karyawan</span></button>` : ''}
+        ${canEdit ? `<button class="btn btn-outline" id="btn-bulk-import-emp">${ic('import')}<span>Impor Massal</span></button><button class="btn btn-primary" id="btn-add-emp">${ic('plus')}<span>Tambah Karyawan</span></button>` : ''}
       </div>
     </div>
     <div class="card"><div id="emp-table"></div></div>`;
@@ -5963,7 +6350,7 @@ var qrcode = function() {
           { key: 'position', label: 'Posisi', sortable: true },
           { key: 'hireDate', label: 'Tanggal Masuk', sortable: true, render: r => fmtDate(r.hireDate) },
           { key: 'phone', label: 'Telepon' },
-          { key: 'employmentStatus', label: 'Status', render: r => r.active ? `<span class="badge badge-success">Aktif</span>` : `<span class="badge badge-danger">Resigned</span>` },
+          { key: 'employmentStatus', label: 'Status', render: r => r.active ? `<span class="badge badge-success">Aktif</span>` : `<span class="badge badge-danger">Nonaktif</span>` },
           {
             key: '_today', label: 'Status Hari Ini', render: r => {
               if (!r.active) return `<span class="badge badge-neutral">—</span>`;
@@ -6125,10 +6512,10 @@ var qrcode = function() {
       const isEmployee = AppState.user.role === 'Employee';
       main.innerHTML = `
     <div class="page-head">
-      <div><h1>${isEmployee ? 'Shift Saya' : 'Monthly Shift Roster'}</h1><div class="sub">${isEmployee ? 'Jadwal shift Anda' : 'Jadwal shift karyawan'} &middot; Periode ${periodRange}</div></div>
+      <div><h1>${isEmployee ? 'Shift Saya' : 'Jadwal Shift Bulanan'}</h1><div class="sub">${isEmployee ? 'Jadwal shift Anda' : 'Jadwal shift karyawan'} &middot; Periode ${periodRange}</div></div>
       <div class="page-head-actions">
-        ${canEdit ? `<button class="btn btn-outline" id="btn-import-roster">${ic('import')}<span>Import Excel</span></button>` : ''}
-        ${canEdit ? `<button class="btn btn-primary" id="btn-publish-roster">${ic('success')}<span>Publish</span></button>` : ''}
+        ${canEdit ? `<button class="btn btn-outline" id="btn-import-roster">${ic('import')}<span>Impor Excel</span></button>` : ''}
+        ${canEdit ? `<button class="btn btn-primary" id="btn-publish-roster">${ic('success')}<span>Terbitkan</span></button>` : ''}
       </div>
     </div>
     <div class="card">
@@ -6307,8 +6694,9 @@ var qrcode = function() {
     /* =========================================================
        PAGE: REQUESTS (Leave / PH / Overtime / Correction / ChangeShift / ShiftSwap / SickLeave)
        ========================================================= */
-    const REQ_TYPE_LABEL = { Leave: 'Leave', PH: 'PH', Overtime: 'Overtime', Correction: 'Correction', ChangeShift: 'Ubah Shift', SickLeave: 'Sick Leave', ShiftSwap: 'Tukar Shift', EarlyLeave: 'Pulang Awal' };
+    const REQ_TYPE_LABEL = { Leave: 'Cuti', PH: 'PH', Overtime: 'Lembur', Correction: 'Koreksi Kehadiran', ChangeShift: 'Ubah Shift', SickLeave: 'Cuti Sakit', ShiftSwap: 'Tukar Shift', EarlyLeave: 'Pulang Awal' };
     const reqTypeLabel = t => REQ_TYPE_LABEL[t] || t;
+    const reqReasonCell = r => `${r.hasAttachment ? '<svg style="width:14px;height:14px;vertical-align:middle;margin-right:4px;color:var(--c-primary);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>' : ''}${escapeHtml(r.reason || '')}${r.status === 'Rejected' && r.rejectionReason ? `<div class="text-2" style="margin-top:6px;white-space:normal;"><strong>Alasan penolakan:</strong> ${escapeHtml(r.rejectionReason)}</div>` : ''}`;
     const reqShiftCell = r => r.type === 'ShiftSwap'
       ? `<span class="badge badge-neutral">${escapeHtml(r.shift)}</span><span style="color:var(--text-3);margin:0 4px;">↔</span><span class="badge badge-neutral">${escapeHtml(r.shift2)}</span>${r.colleagueName ? '<span class="text-2" style="margin-left:6px;">' + escapeHtml(r.colleagueName) + '</span>' : ''}`
       : `<span class="badge badge-neutral">${escapeHtml(r.shift)}</span>${r.shift2 ? '<span style="color:var(--text-3);margin:0 4px;">→</span><span class="badge badge-neutral">' + escapeHtml(r.shift2) + '</span>' : ''}`;
@@ -6317,21 +6705,21 @@ var qrcode = function() {
       let allData = [];
       main.innerHTML = `
     <div class="page-head">
-      <div><h1>Requests</h1><div class="sub">${isEmployee ? 'Riwayat pengajuan saya' : 'Leave, PH, Overtime, Ubah Shift, Tukar Shift, Sick Leave'}</div></div>
+      <div><h1>Pengajuan</h1><div class="sub">${isEmployee ? 'Riwayat pengajuan saya' : 'Cuti, PH, lembur, koreksi kehadiran, ubah/tukar shift, cuti sakit, dan pulang awal'}</div></div>
       <div class="page-head-actions">
         <button class="btn btn-primary" id="btn-new-request">${ic('plus')}<span>Ajukan Baru</span></button>
       </div>
     </div>
-    ${isEmployee ? `<div class="card" style="margin-bottom:var(--sp-4);padding:var(--sp-4) var(--sp-5);display:flex;align-items:center;gap:var(--sp-4);justify-content:space-between;"><div><div class="text-2">Sisa cuti tahun ${new Date().getFullYear()}</div><div style="font-weight:700;font-size:22px;" id="leave-balance-val">…</div></div><div class="text-2" style="font-size:12px;">Terpotong otomatis saat pengajuan Leave disetujui.</div></div>` : ''}
+    ${isEmployee ? `<div class="card" style="margin-bottom:var(--sp-4);padding:var(--sp-4) var(--sp-5);display:flex;align-items:center;gap:var(--sp-4);justify-content:space-between;"><div><div class="text-2">Sisa cuti tahun ${new Date().getFullYear()}</div><div style="font-weight:700;font-size:22px;" id="leave-balance-val">…</div></div><div class="text-2" style="font-size:13px;">Saldo terpotong otomatis saat pengajuan cuti disetujui.</div></div>` : ''}
     <div class="tabs">
       <div class="tab active" data-type="">Semua</div>
-      <div class="tab" data-type="Leave">Leave</div>
+      <div class="tab" data-type="Leave">Cuti</div>
       <div class="tab" data-type="PH">PH</div>
-      <div class="tab" data-type="Overtime">Overtime</div>
-      <div class="tab" data-type="Correction">Correction</div>
+      <div class="tab" data-type="Overtime">Lembur</div>
+      <div class="tab" data-type="Correction">Koreksi Kehadiran</div>
       <div class="tab" data-type="ChangeShift">Ubah Shift</div>
       <div class="tab" data-type="ShiftSwap">Tukar Shift</div>
-      <div class="tab" data-type="SickLeave">Sick Leave</div>
+      <div class="tab" data-type="SickLeave">Cuti Sakit</div>
       <div class="tab" data-type="EarlyLeave">Pulang Awal</div>
     </div>
     <div class="card"><div id="req-table"></div></div>`;
@@ -6340,13 +6728,12 @@ var qrcode = function() {
         columns: (isEmployee ? [
           { key: 'id', label: 'ID' },
           { key: 'type', label: 'Jenis', sortable: true, render: r => `<span class="badge badge-info">${reqTypeLabel(r.type)}</span>` },
-          { key: 'reason', label: 'Keterangan', render: r => `${r.hasAttachment ? '<svg style="width:14px;height:14px;vertical-align:middle;margin-right:4px;color:var(--c-primary);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>' : ''}${escapeHtml(r.reason)}` },
+          { key: 'reason', label: 'Keterangan', render: reqReasonCell },
           { key: 'dateRange', label: 'Tanggal' },
           { key: 'timeRange', label: 'Waktu', render: r => (r.type === 'ChangeShift' || r.type === 'ShiftSwap') ? reqShiftCell(r) : r.type === 'EarlyLeave' ? (r.timeRange ? '<span class="text-2">Pulang:</span> ' + r.timeRange : '<span class="text-2">—</span>') : (r.timeRange || '<span class="text-2">—</span>') },
           {
             key: 'status', label: 'Status', render: r => {
-              const cls = r.status === 'Approved' ? 'badge-success' : r.status === 'Pending' ? 'badge-warning' : 'badge-danger';
-              return `<span class="badge ${cls}">${r.status}</span>`;
+              return `<span class="badge badge-${statusToneFor(r.status)}">${statusLabel(r.status)}</span>`;
             }
           },
           { key: '_actions', label: '', render: r => `<div class="dt-row-actions"><button class="btn btn-ghost btn-icon" data-detail="${r.id}">${ic('search')}</button></div>` }
@@ -6359,8 +6746,7 @@ var qrcode = function() {
           { key: 'timeRange', label: 'Waktu', render: r => (r.type === 'ChangeShift' || r.type === 'ShiftSwap') ? reqShiftCell(r) : r.type === 'EarlyLeave' ? (r.timeRange ? '<span class="text-2">Pulang:</span> ' + r.timeRange : '<span class="text-2">—</span>') : (r.timeRange || '<span class="text-2">—</span>') },
           {
             key: 'status', label: 'Status', render: r => {
-              const cls = r.status === 'Approved' ? 'badge-success' : r.status === 'Pending' ? 'badge-warning' : 'badge-danger';
-              return `<span class="badge ${cls}">${r.status}</span>`;
+              return `<span class="badge badge-${statusToneFor(r.status)}">${statusLabel(r.status)}</span>`;
             }
           },
           { key: '_actions', label: '', render: r => `<div class="dt-row-actions"><button class="btn btn-ghost btn-icon" data-detail="${r.id}">${ic('search')}</button></div>` }
@@ -6370,7 +6756,7 @@ var qrcode = function() {
           $$('[data-detail]', tableEl).forEach(b => b.onclick = () => {
             const r = allData.find(x => x.id === b.dataset.detail);
             Modal.open({
-              title: reqTypeLabel(r.type) + ' Request &middot; ' + r.id, bodyHtml: `
+              title: 'Pengajuan ' + reqTypeLabel(r.type) + ' &middot; ' + r.id, bodyHtml: `
         <div class="field"><label>Karyawan</label><div style="font-weight:600;">${escapeHtml(r.employee)} (${escapeHtml(r.department ?? '')})</div></div>
         <div class="field"><label>Tanggal</label><div style="font-weight:600;">${r.dateRange}</div></div>
         ${r.timeRange ? `<div class="field"><label>${r.type === 'Overtime' ? 'Jam Lembur' : r.type === 'EarlyLeave' ? 'Jam Pulang' : 'Jam Koreksi'}</label><div style="font-weight:600;">${r.timeRange}</div></div>` : ''}
@@ -6378,7 +6764,8 @@ var qrcode = function() {
         ${r.type === 'ShiftSwap' ? `<div class="field"><label>Tukar Shift dengan Rekan</label><div style="font-weight:600;">${escapeHtml(r.colleagueName || r.colleague)}</div><div class="text-2" style="font-size:12px;margin-top:4px;">Anda: ${escapeHtml(r.shift)} → ${escapeHtml(r.shift2)} · ${escapeHtml(r.colleagueName || r.colleague)}: ${escapeHtml(r.shift2)} → ${escapeHtml(r.shift)}</div></div>` : ''}
         ${r.type === 'SickLeave' ? `<div class="field"><label>Surat Dokter</label><div style="font-weight:600;">${r.hasAttachment ? '<span class="badge badge-success">Terlampir</span>' : '<span class="badge badge-danger">Tidak ada</span>'}</div>${r.hasAttachment ? '<button class="btn btn-outline btn-sm" id="btn-view-doc" style="margin-top:6px;">' + ic('search') + '<span>Lihat Surat Dokter</span></button>' : ''}</div>` : ''}
         <div class="field"><label>Keterangan</label><div style="font-weight:600;">${escapeHtml(r.reason)}</div></div>
-        <div class="field"><label>Status</label><span class="badge ${r.status === 'Approved' ? 'badge-success' : r.status === 'Pending' ? 'badge-warning' : 'badge-danger'}">${r.status}</span></div>
+        ${r.status === 'Rejected' && r.rejectionReason ? `<div class="field"><label>Alasan penolakan</label><div style="font-weight:600;white-space:pre-wrap;">${escapeHtml(r.rejectionReason)}</div></div>` : ''}
+        <div class="field"><label>Status</label><span class="badge badge-${statusToneFor(r.status)}">${statusLabel(r.status)}</span></div>
         ${r.approvedBy ? `<div class="field"><label>${r.status === 'Approved' ? 'Disetujui oleh' : 'Ditolak oleh'}</label><div style="font-weight:600;">${escapeHtml(r.approvedBy)} &middot; ${escapeHtml(r.approvedAt)}</div></div>` : ''}`,
               actions: [{ label: 'Tutup', cls: 'btn-outline' }]
             });
@@ -6425,11 +6812,11 @@ var qrcode = function() {
 
       function openNewRequestForm(prefType) {
         const types = [
-          { key: 'Leave', label: 'Leave' },
+          { key: 'Leave', label: 'Cuti' },
           { key: 'PH', label: 'PH' },
-          { key: 'SickLeave', label: 'Sick Leave' },
-          { key: 'Overtime', label: 'Overtime' },
-          { key: 'Correction', label: 'Correction' },
+          { key: 'SickLeave', label: 'Cuti Sakit' },
+          { key: 'Overtime', label: 'Lembur' },
+          { key: 'Correction', label: 'Koreksi Kehadiran' },
           { key: 'ChangeShift', label: 'Ubah Shift' },
           { key: 'ShiftSwap', label: 'Tukar Shift' },
           { key: 'EarlyLeave', label: 'Pulang Awal' }
@@ -6456,7 +6843,7 @@ var qrcode = function() {
           if ($('#nr-swap-colleague')) renderFields();
         }).catch(() => { });
         Modal.open({
-          title: 'Ajukan Request Baru', size: 'md', bodyHtml: `
+          title: 'Ajukan Pengajuan Baru', size: 'md', bodyHtml: `
       <div class="tabs" id="nr-type-tabs">
         ${types.map(t => `<div class="tab ${t.key === activeType ? 'active' : ''}" data-nrtype="${t.key}">${t.label}</div>`).join('')}
       </div>
@@ -6474,6 +6861,7 @@ var qrcode = function() {
           const isShiftSwap = activeType === 'ShiftSwap';
           const isSickLeave = activeType === 'SickLeave';
           const isEarlyLeave = activeType === 'EarlyLeave';
+          const isCorrection = activeType === 'Correction';
           fieldsEl.innerHTML = `
         ${isLeave ? `
         <div class="grid grid-2" style="gap:var(--sp-4);">
@@ -6498,14 +6886,20 @@ var qrcode = function() {
         <div id="swap-preview" style="border:1px dashed var(--border);border-radius:var(--radius-md);padding:var(--sp-3) var(--sp-4);margin-top:var(--sp-2);font-size:13px;color:var(--text-2);">Pilih tanggal dan rekan untuk melihat preview pertukaran.</div>` : isEarlyLeave ? `
         <div class="field"><label>Tanggal <span class="req">*</span></label><input type="date" class="input" id="nr-date" value="${values.date || ''}"><div class="field-err" id="nr-date-err">Wajib diisi.</div></div>
         <div class="grid grid-2" style="gap:var(--sp-4);">
-          <div class="field"><label>Jam pulang seharusnya <span class="req">*</span></label><input type="time" class="input" id="nr-time-start" value="${values.timeStart || ''}"><div class="field-err" id="nr-time-start-err">Format jam tidak valid (HH:MM).</div></div>
-          <div class="field"><label>Jam pulang yang diminta <span class="req">*</span></label><input type="time" class="input" id="nr-time-end" value="${values.timeEnd || ''}"><div class="field-err" id="nr-time-end-err">Format jam tidak valid (HH:MM).</div></div>
-        </div>` : `
+          <div class="field"><label>Jam pulang seharusnya <span class="req">*</span></label><input type="time" lang="en-GB" class="input" id="nr-time-start" value="${values.timeStart || ''}"><div class="field-err" id="nr-time-start-err">Format jam tidak valid (HH:MM).</div></div>
+          <div class="field"><label>Jam pulang yang diminta <span class="req">*</span></label><input type="time" lang="en-GB" class="input" id="nr-time-end" value="${values.timeEnd || ''}"><div class="field-err" id="nr-time-end-err">Format jam tidak valid (HH:MM).</div></div>
+         </div>
+        ` : isCorrection ? `
+        <div class="field"><label>Tanggal Kehadiran <span class="req">*</span></label><input type="date" class="input" id="nr-date" value="${values.date || ''}"><div class="field-err" id="nr-date-err">Wajib diisi.</div></div>
+        <div class="field"><label>Bagian yang dikoreksi <span class="req">*</span></label><select class="select" id="nr-correction-target"><option value="">— pilih jam masuk atau jam pulang —</option><option value="checkIn" ${values.correctionTarget === 'checkIn' ? 'selected' : ''}>Jam masuk</option><option value="checkOut" ${values.correctionTarget === 'checkOut' ? 'selected' : ''}>Jam pulang</option></select><div class="field-err" id="nr-correction-target-err">Pilih jam masuk atau jam pulang.</div></div>
+        <div class="field"><label id="nr-correction-time-label">Jam yang benar <span class="req">*</span></label><input type="time" lang="en-GB" class="input" id="nr-correction-time" value="${values.correctionTime || ''}"><div class="field-err" id="nr-correction-time-err">Format jam tidak valid (HH:MM).</div></div>
+        <div class="text-2" style="font-size:12px;">Hanya jam yang dipilih yang akan dikoreksi; jam lainnya tidak berubah.</div>` : `
         <div class="field"><label>${isOT ? 'Tanggal Lembur' : 'Tanggal Kehadiran'} <span class="req">*</span></label><input type="date" class="input" id="nr-date" value="${values.date || ''}"><div class="field-err" id="nr-date-err">Wajib diisi.</div></div>
         <div class="grid grid-2" style="gap:var(--sp-4);">
-          <div class="field"><label>${isOT ? 'Jam Mulai' : 'Clock-in yang benar'} <span class="req">*</span></label><input type="time" class="input" id="nr-time-start" value="${values.timeStart || ''}"><div class="field-err" id="nr-time-start-err">Format jam tidak valid (HH:MM).</div></div>
-          <div class="field"><label>${isOT ? 'Jam Selesai' : 'Clock-out yang benar'} <span class="req">*</span></label><input type="time" class="input" id="nr-time-end" value="${values.timeEnd || ''}"><div class="field-err" id="nr-time-end-err">Format jam tidak valid (HH:MM).</div></div>
-        </div>`}
+          <div class="field"><label>${isOT ? 'Jam Mulai' : 'Clock-in yang benar'} <span class="req">*</span></label><input type="time" lang="en-GB" class="input" id="nr-time-start" value="${values.timeStart || ''}"><div class="field-err" id="nr-time-start-err">Format jam tidak valid (HH:MM).</div></div>
+          <div class="field"><label>${isOT ? 'Jam Selesai' : 'Clock-out yang benar'} <span class="req">*</span></label><input type="time" lang="en-GB" class="input" id="nr-time-end" value="${values.timeEnd || ''}"><div class="field-err" id="nr-time-end-err">Format jam tidak valid (HH:MM).</div></div>
+        </div>
+        `}
         <div class="field"><label>Alasan <span class="req">*</span></label><textarea class="input" id="nr-reason" rows="3">${values.reason || ''}</textarea><div class="field-err" id="nr-reason-err">Alasan wajib diisi.</div></div>
         <div class="text-2" style="font-size:12px;">${activeType === 'Leave' ? 'Rentang tanggal cuti.' : activeType === 'PH' ? 'Tanggal hari libur / cuti bersama (tidak memotong saldo cuti).' : isSickLeave ? 'Sakit harus dilampirkan surat dokter. Roster akan diatur DC otomatis saat disetujui.' : activeType === 'ChangeShift' ? 'Ubah shift pada satu tanggal ke shift lain.' : isShiftSwap ? 'Tukar shift dengan rekan di tanggal yang sama. Shift diambil dari roster dan saling dipertukarkan.' : isEarlyLeave ? 'Ajukan pulang lebih awal. Jam pulang yang diminta harus sebelum jam pulang seharusnya.' : isOT ? 'Durasi lembur dari jam mulai hingga selesai.' : 'Koreksi jam clock-in / clock-out pada tanggal tersebut.'}</div>`;
           $$('#nr-type-tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.nrtype === activeType));
@@ -6519,6 +6913,22 @@ var qrcode = function() {
             swapDateEl.addEventListener('change', updateSwapPreview);
             sw.addEventListener('change', updateSwapPreview);
             if (values.date && values.colleague) updateSwapPreview();
+          }
+          const correctionTarget = $('#nr-correction-target');
+          if (correctionTarget) {
+            const correctionTimeLabel = $('#nr-correction-time-label');
+            const updateCorrectionTimeLabel = () => {
+              correctionTimeLabel.innerHTML = (correctionTarget.value === 'checkIn' ? 'Jam masuk' : correctionTarget.value === 'checkOut' ? 'Jam pulang' : 'Jam') + ' yang benar <span class="req">*</span>';
+            };
+            updateCorrectionTimeLabel();
+            correctionTarget.addEventListener('change', () => {
+              values.correctionTarget = correctionTarget.value;
+              values.correctionTime = '';
+              $('#nr-correction-time').value = '';
+              $('#nr-correction-time').classList.remove('err');
+              $('#nr-correction-time-err').classList.remove('show');
+              updateCorrectionTimeLabel();
+            });
           }
         }
         function updateSwapPreview() {
@@ -6542,6 +6952,7 @@ var qrcode = function() {
           if (activeType === 'Leave' || activeType === 'PH' || activeType === 'SickLeave') { values.start = $('#nr-start').value; values.end = $('#nr-end').value; }
           else if (activeType === 'ChangeShift') { values.date = $('#nr-date').value; values.shift = $('#nr-shift-from').value; values.shift2 = $('#nr-shift-to').value; }
           else if (activeType === 'ShiftSwap') { values.date = $('#nr-date').value; values.colleague = $('#nr-swap-colleague').value; }
+          else if (activeType === 'Correction') { values.date = $('#nr-date').value; values.correctionTarget = $('#nr-correction-target').value; values.correctionTime = $('#nr-correction-time').value; }
           else { values.date = $('#nr-date').value; values.timeStart = $('#nr-time-start').value; values.timeEnd = $('#nr-time-end').value; }
           values.reason = $('#nr-reason').value;
         }
@@ -6588,6 +6999,11 @@ var qrcode = function() {
             ok = valid('nr-time-end', [RULE_REQUIRED, RULE_TIME]) && ok;
             if (values.timeEnd && values.timeStart && values.timeEnd >= values.timeStart) { showFieldErr('nr-time-end', 'Jam pulang yang diminta harus sebelum jam pulang seharusnya.'); ok = false; }
             ok = valid('nr-reason', [RULE_REQUIRED]) && ok;
+          } else if (activeType === 'Correction') {
+            ok = valid('nr-date', [RULE_REQUIRED]) && ok;
+            ok = valid('nr-correction-target', [RULE_REQUIRED]) && ok;
+            ok = valid('nr-correction-time', [RULE_REQUIRED, RULE_TIME]) && ok;
+            ok = valid('nr-reason', [RULE_REQUIRED]) && ok;
           } else {
             ok = valid('nr-date', [RULE_REQUIRED]) && ok;
             ok = valid('nr-time-start', [RULE_REQUIRED, RULE_TIME]) && ok;
@@ -6614,12 +7030,14 @@ var qrcode = function() {
                   ? { type, dateStart: values.date, dateEnd: values.date, colleague: values.colleague, reason: values.reason.trim() }
                   : type === 'EarlyLeave'
                     ? { type, dateStart: values.date, dateEnd: values.date, timeStart: values.timeStart, timeEnd: values.timeEnd, reason: values.reason.trim() }
-                    : { type, dateStart: values.date, dateEnd: values.date, timeStart: values.timeStart, timeEnd: values.timeEnd, reason: values.reason.trim() };
+                    : type === 'Correction'
+                      ? { type, dateStart: values.date, dateEnd: values.date, timeStart: values.correctionTarget === 'checkIn' ? values.correctionTime : '', timeEnd: values.correctionTarget === 'checkOut' ? values.correctionTime : '', reason: values.reason.trim() }
+                      : { type, dateStart: values.date, dateEnd: values.date, timeStart: values.timeStart, timeEnd: values.timeEnd, reason: values.reason.trim() };
           submitting = true;
           const submitBtn = $('#modal-foot .btn-primary');
           const restore = setBtnLoading(submitBtn, true, '<div class="spinner"></div><span>Mengirim...</span>');
           RequestService.create(payload)
-            .then(() => { Toast.show('success', type + ' request berhasil diajukan.'); loadRequests(); Modal.close(); })
+            .then(() => { Toast.show('success', 'Pengajuan ' + reqTypeLabel(type) + ' berhasil dikirim.'); loadRequests(); Modal.close(); })
             .catch(err => Toast.show('error', err.message))
             .finally(() => {
               submitting = false;
@@ -6652,43 +7070,83 @@ var qrcode = function() {
        ========================================================= */
     function renderApprovals(main) {
       main.innerHTML = `
-    <div class="page-head"><div><h1>Approval Center</h1><div class="sub">Tinjau dan setujui pengajuan Leave, PH, Overtime, Ubah Shift, Tukar Shift, Sick Leave</div></div></div>
+    <div class="page-head"><div><h1>Persetujuan</h1><div class="sub">Tinjau pengajuan cuti, PH, lembur, koreksi kehadiran, perubahan shift, dan cuti sakit</div></div></div>
     <div class="card"><div id="appr-table"></div></div>`;
       const tableEl = $('#appr-table');
+      let pendingRows = [];
       const dt = DataTable(tableEl, {
         columns: [
           { key: 'type', label: 'Jenis', sortable: true, render: r => `<span class="badge badge-info">${reqTypeLabel(r.type)}</span>` },
           { key: 'employee', label: 'Karyawan', sortable: true },
           { key: 'department', label: 'Departemen' },
-          { key: 'reason', label: 'Keterangan', render: r => `${r.hasAttachment ? '<svg style="width:14px;height:14px;vertical-align:middle;margin-right:4px;color:var(--c-primary);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>' : ''}${escapeHtml(r.reason)}` },
+          { key: 'reason', label: 'Keterangan', render: reqReasonCell },
           { key: 'dateRange', label: 'Tanggal' },
           { key: 'timeRange', label: 'Waktu', render: r => (r.type === 'ChangeShift' || r.type === 'ShiftSwap') ? reqShiftCell(r) : r.type === 'EarlyLeave' ? (r.timeRange ? '<span class="text-2">Pulang:</span> ' + r.timeRange : '<span class="text-2">—</span>') : (r.timeRange || '<span class="text-2">—</span>') },
           {
             key: '_actions', label: '', render: r => `<div class="dt-row-actions">
-          <button class="btn btn-outline btn-sm" data-reject="${r.id}">Reject</button>
-          <button class="btn btn-primary btn-sm" data-approve="${r.id}">Approve</button>
+          <button class="btn btn-outline btn-sm" data-reject="${r.id}">Tolak</button>
+          <button class="btn btn-primary btn-sm" data-approve="${r.id}">Setujui</button>
         </div>`}
         ],
         data: [], loading: true, searchKeys: ['employee', 'reason'], emptyText: 'Tidak ada pengajuan menunggu persetujuan.',
         afterRender() {
           $$('[data-approve]', tableEl).forEach(b => b.onclick = () => {
-            const restore = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Menyetujui...</span>');
-            RequestService.approve(b.dataset.approve).then(() => { Toast.show('success', 'Pengajuan disetujui.'); loadPending(); })
-              .catch(err => Toast.show('error', err.message)).finally(() => restore());
-          });
-          $$('[data-reject]', tableEl).forEach(b => b.onclick = () => {
+            const request = pendingRows.find(row => String(row.id) === b.dataset.approve);
+            if (!request) { Toast.show('warning', 'Pengajuan sudah tidak tersedia. Daftar akan dimuat ulang.'); loadPending(); return; }
+            const detail = `${reqTypeLabel(request.type)} · ${request.employee || '—'} · ${request.dateRange || 'Tanggal tidak tersedia'}${request.timeRange ? ' · ' + request.timeRange : ''}`;
             Modal.confirm({
-              title: 'Tolak pengajuan?', message: 'Pengajuan ini akan ditolak.', confirmLabel: 'Tolak', danger: true, onConfirm: (btn) => {
-                const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Menolak...</span>');
-                RequestService.reject(b.dataset.reject).then(() => { Toast.show('info', 'Pengajuan ditolak.'); loadPending(); Modal.close(); })
+              title: 'Setujui pengajuan ini?',
+              message: `${detail}. Persetujuan akan menerapkan perubahan sesuai jenis pengajuan.`,
+              confirmLabel: 'Setujui',
+              closeOnConfirm: false,
+              onConfirm: btn => {
+                const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Menyetujui...</span>');
+                RequestService.approve(request.id)
+                  .then(() => { Modal.close(); Toast.show('success', 'Pengajuan disetujui.'); loadPending(); })
                   .catch(err => { Toast.show('error', err.message); restore(); });
               }
+            });
+          });
+          $$('[data-reject]', tableEl).forEach(b => b.onclick = () => {
+            const request = pendingRows.find(row => String(row.id) === b.dataset.reject);
+            if (!request) { Toast.show('warning', 'Pengajuan sudah tidak tersedia. Daftar akan dimuat ulang.'); loadPending(); return; }
+            const detail = `${reqTypeLabel(request.type)} · ${request.employee || '—'} · ${request.dateRange || 'Tanggal tidak tersedia'}${request.timeRange ? ' · ' + request.timeRange : ''}`;
+            Modal.open({
+              title: 'Tolak pengajuan ini?', danger: true, bodyHtml: `
+                <p>${escapeHtml(detail)}. Pengajuan ini tidak akan diterapkan.</p>
+                <div class="field" style="margin-top:var(--sp-4);">
+                  <label for="request-rejection-reason">Alasan penolakan <span style="color:var(--c-danger);">*</span></label>
+                  <textarea id="request-rejection-reason" class="input" rows="4" maxlength="500" aria-describedby="request-rejection-hint request-rejection-count request-rejection-error" placeholder="Jelaskan alasan keputusan untuk staff."></textarea>
+                  <div class="text-2" style="display:flex;justify-content:space-between;gap:var(--sp-3);margin-top:var(--sp-1);font-size:12px;">
+                    <span id="request-rejection-hint">Alasan ini akan tersimpan terpisah dari keterangan staff.</span><span id="request-rejection-count">0 / 500</span>
+                  </div>
+                  <div id="request-rejection-error" role="alert" style="min-height:18px;margin-top:var(--sp-1);color:var(--c-danger);"></div>
+                </div>`, actions: [
+                { label: 'Batal', cls: 'btn-outline' },
+                { label: 'Tolak pengajuan', cls: 'btn-danger', close: false, onClick: btn => {
+                  const input = $('#request-rejection-reason');
+                  const rejectionReason = input.value.trim();
+                  if (!rejectionReason) {
+                    $('#request-rejection-error').textContent = 'Alasan penolakan wajib diisi.';
+                    input.focus();
+                    return;
+                  }
+                  const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Menolak...</span>');
+                  RequestService.reject(request.id, rejectionReason).then(() => { Modal.close(); Toast.show('info', 'Pengajuan ditolak.'); loadPending(); })
+                    .catch(err => { Toast.show('error', err.message); restore(); });
+                } }
+              ]
+            });
+            const reasonInput = $('#request-rejection-reason');
+            reasonInput.addEventListener('input', () => {
+              $('#request-rejection-count').textContent = reasonInput.value.length + ' / 500';
+              $('#request-rejection-error').textContent = '';
             });
           });
         }
       });
       function loadPending() {
-        RequestService.pendingApprovals().then(rows => { dt.setData(rows); PENDING_COUNT = rows.length; renderSidebar(); })
+        RequestService.pendingApprovals().then(rows => { pendingRows = Array.isArray(rows) ? rows : []; dt.setData(pendingRows); PENDING_COUNT = pendingRows.length; renderSidebar(); })
           .catch(err => Toast.show('error', err.message));
       }
       loadPending();
@@ -6701,12 +7159,12 @@ var qrcode = function() {
     function renderPayroll(main) {
       const isPayrollAdmin = ['Administrator', 'Payroll'].includes(AppState.user.role);
       main.innerHTML = `
-    <div class="page-head"><div><h1>Payroll</h1><div class="sub">Import payroll, publikasi payslip digital</div></div>
-      <div class="page-head-actions">${isPayrollAdmin ? `<button class="btn btn-primary" id="btn-import-payroll">${ic('import')}<span>Import Excel</span></button><button class="btn btn-outline" id="btn-export-payslip-data">${ic('export')}<span>Export Data Slip Gaji</span></button>` : ''}</div>
+    <div class="page-head"><div><h1>Penggajian</h1><div class="sub">Impor data gaji dan terbitkan slip gaji digital</div></div>
+      <div class="page-head-actions">${isPayrollAdmin ? `<button class="btn btn-primary" id="btn-import-payroll">${ic('import')}<span>Impor Excel</span></button><button class="btn btn-outline" id="btn-export-payslip-data">${ic('export')}<span>Ekspor Data Slip Gaji</span></button>` : ''}</div>
     </div>
     <div class="tabs">
-      ${isPayrollAdmin ? `<div class="tab active" data-tab="history">Payroll History</div>` : ''}
-      <div class="tab ${!isPayrollAdmin ? 'active' : ''}" data-tab="payslip">My Payslip</div>
+      ${isPayrollAdmin ? `<div class="tab active" data-tab="history">Riwayat Penggajian</div>` : ''}
+      <div class="tab ${!isPayrollAdmin ? 'active' : ''}" data-tab="payslip">Slip Gaji Saya</div>
     </div>
     <div class="card" id="payroll-tab-body"></div>`;
       function showHistory() {
@@ -6718,15 +7176,15 @@ var qrcode = function() {
             { key: 'employees', label: 'Jumlah Karyawan' },
             { key: 'totalAmount', label: 'Total', sortable: true, render: r => fmtCurrency(r.totalAmount) },
             { key: 'importedBy', label: 'Diimpor Oleh' },
-            { key: 'status', label: 'Status', render: r => r.status === 'Published' ? `<span class="badge badge-success">Published</span>` : `<span class="badge badge-warning">Draft</span>` },
-            { key: '_actions', label: '', render: r => `<div class="dt-row-actions">${r.status === 'Draft' ? `<button class="btn btn-primary btn-sm" data-publish="${r.id}">Publish</button>` : ''}</div>` }
+            { key: 'status', label: 'Status', render: r => `<span class="badge badge-${statusToneFor(r.status)}">${statusLabel(r.status)}</span>` },
+            { key: '_actions', label: '', render: r => `<div class="dt-row-actions">${r.status === 'Draft' ? `<button class="btn btn-primary btn-sm" data-publish="${r.id}">Terbitkan</button>` : ''}</div>` }
           ], data: [], loading: true,
           afterRender() {
             $$('[data-publish]', $('#pr-table')).forEach(b => b.onclick = () => Modal.confirm({
               title: 'Publikasikan payroll?', message: 'Payslip akan tersedia untuk semua karyawan terkait.', confirmLabel: 'Publikasikan', onConfirm: (btn) => {
                 const restore = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Publish...</span>');
                 setBtnLoading(btn, true, '<div class="spinner"></div><span>Publish...</span>');
-                PayrollService.publish(b.dataset.publish).then(() => { Toast.show('success', 'Payroll dipublikasikan.'); PayrollService.history().then(d => dt.setData(d)); Modal.close(); })
+                PayrollService.publish(b.dataset.publish).then(() => { Toast.show('success', 'Slip gaji diterbitkan.'); PayrollService.history().then(d => dt.setData(d)); Modal.close(); })
                   .catch(err => { Toast.show('error', err.message); restore(); setBtnLoading(btn, false); });
               }
             }));
@@ -6740,11 +7198,11 @@ var qrcode = function() {
         const dt = DataTable($('#ps-table'), {
           columns: [
             { key: 'period', label: 'Periode', sortable: true },
-            { key: 'gross', label: 'Gross', render: r => fmtCurrency(r.gross) },
+            { key: 'gross', label: 'Gaji Bruto', render: r => fmtCurrency(r.gross) },
             { key: 'deductions', label: 'Potongan', render: r => fmtCurrency(r.deductions) },
-            { key: 'net', label: 'Take Home Pay', render: r => `<strong>${fmtCurrency(r.net)}</strong>` },
-            { key: 'status', label: 'Status', render: r => r.status === 'Published' ? `<span class="badge badge-success">Published</span>` : `<span class="badge badge-warning">Pending</span>` },
-            { key: '_actions', label: '', render: r => r.status === 'Published' ? `<div style="display:flex;gap:var(--sp-2);"><button class="btn btn-outline btn-sm" data-preview="${r.id}" title="Lihat payslip di tab baru">${ic('payslip')}<span>Preview</span></button><button class="btn btn-outline btn-sm" data-dl="${r.id}" title="Unduh file PDF payslip">${ic('download')}<span>Download</span></button></div>` : '' }
+            { key: 'net', label: 'Gaji Bersih', render: r => `<strong>${fmtCurrency(r.net)}</strong>` },
+            { key: 'status', label: 'Status', render: r => `<span class="badge badge-${statusToneFor(r.status)}">${statusLabel(r.status)}</span>` },
+            { key: '_actions', label: '', render: r => r.status === 'Published' ? `<div style="display:flex;gap:var(--sp-2);"><button class="btn btn-outline btn-sm" data-preview="${r.id}" title="Lihat slip gaji di tab baru">${ic('payslip')}<span>Pratinjau</span></button><button class="btn btn-outline btn-sm" data-dl="${r.id}" title="Unduh berkas PDF slip gaji">${ic('download')}<span>Unduh</span></button></div>` : '' }
           ], data: [], loading: true, searchable: false,
           afterRender() {
             $$('[data-preview]', $('#ps-table')).forEach(b => b.onclick = () => {
@@ -7064,9 +7522,7 @@ var qrcode = function() {
     }
 
     function reportStatusBadge(status) {
-      const cls = { 'On Time': 'badge-success', Late: 'badge-warning', 'Early Leave': 'badge-warning', Incomplete: 'badge-danger', Approved: 'badge-success', Pending: 'badge-warning', Rejected: 'badge-danger', Published: 'badge-success', Draft: 'badge-warning', Libur: 'badge-neutral', 'On Call': 'badge-neutral' }[status] || 'badge-warning';
-      if (status === 'Early Leave') return `<span class="badge ${cls}">Early Leave</span>`;
-      return `<span class="badge ${cls}">${status}</span>`;
+      return `<span class="badge badge-${statusToneFor(status)}">${statusLabel(status)}</span>`;
     }
 
     function reportStatBoxes(stats) {
@@ -7080,15 +7536,15 @@ var qrcode = function() {
           const base = [
             { key: 'date', label: 'Tanggal', sortable: true, render: r => fmtDate(r.date) },
             { key: 'shift', label: 'Shift' },
-            { key: 'checkIn', label: 'Clock In' },
-            { key: 'checkOut', label: 'Clock Out', render: r => r.checkOut || '<span class="text-2">—</span>' },
+            { key: 'checkIn', label: 'Absen Masuk' },
+            { key: 'checkOut', label: 'Absen Pulang', render: r => r.checkOut || '<span class="text-2">—</span>' },
             { key: 'status', label: 'Status', render: r => reportStatusBadge(r.status) },
             { key: 'earlyMin', label: 'Pulang Awal', render: r => r.earlyMin > 0 ? `<span class="text-2">${r.earlyMin}m</span>` : '<span class="text-2">—</span>' }
           ];
           return isEmployee ? base : [{ key: 'employeeName', label: 'Karyawan', sortable: true }, { key: 'department', label: 'Departemen', sortable: true }].concat(base);
         },
         exportHeaders(isEmployee) {
-          const base = ['Tanggal', 'Shift', 'Clock In', 'Clock Out', 'Status', 'Pulang Awal (m)'];
+          const base = ['Tanggal', 'Shift', 'Absen Masuk', 'Absen Pulang', 'Status', 'Pulang Awal (menit)'];
           return isEmployee ? base : ['Karyawan', 'Departemen'].concat(base);
         },
         exportRow(r, isEmployee) {
@@ -7129,7 +7585,7 @@ var qrcode = function() {
           return [
             { label: 'Total Pengajuan', value: s.total },
             { label: 'Disetujui', value: s.approved, color: 'var(--c-success)' },
-            { label: 'Pending', value: s.pending, color: 'var(--c-warning)' },
+            { label: 'Menunggu', value: s.pending, color: 'var(--c-warning)' },
             { label: 'Ditolak', value: s.rejected, color: 'var(--c-danger)' }
           ];
         }
@@ -7161,7 +7617,7 @@ var qrcode = function() {
             { label: 'Total Pengajuan', value: s.total },
             { label: 'Disetujui', value: s.approved, color: 'var(--c-success)' },
             { label: 'Total Menit (Disetujui)', value: s.approvedMin != null ? s.approvedMin : 0, color: 'var(--c-primary)' },
-            { label: 'Pending', value: s.pending, color: 'var(--c-warning)' },
+            { label: 'Menunggu', value: s.pending, color: 'var(--c-warning)' },
             { label: 'Ditolak', value: s.rejected, color: 'var(--c-danger)' }
           ];
         }
@@ -7171,9 +7627,9 @@ var qrcode = function() {
         tableCols(isEmployee) {
           if (isEmployee) return [
             { key: 'period', label: 'Periode', sortable: true },
-            { key: 'gross', label: 'Gross', render: r => fmtCurrency(r.gross) },
+            { key: 'gross', label: 'Gaji Bruto', render: r => fmtCurrency(r.gross) },
             { key: 'deductions', label: 'Potongan', render: r => fmtCurrency(r.deductions) },
-            { key: 'net', label: 'Take Home Pay', render: r => `<strong>${fmtCurrency(r.net)}</strong>` },
+            { key: 'net', label: 'Gaji Bersih', render: r => `<strong>${fmtCurrency(r.net)}</strong>` },
             { key: 'status', label: 'Status', render: r => reportStatusBadge(r.status) }
           ];
           return [
@@ -7185,7 +7641,7 @@ var qrcode = function() {
           ];
         },
         exportHeaders(isEmployee) {
-          return isEmployee ? ['Periode', 'Gross', 'Potongan', 'Take Home Pay', 'Status'] : ['Periode', 'Jumlah Karyawan', 'Total', 'Diimpor Oleh', 'Status'];
+          return isEmployee ? ['Periode', 'Gaji Bruto', 'Potongan', 'Gaji Bersih', 'Status'] : ['Periode', 'Jumlah Karyawan', 'Total', 'Diimpor Oleh', 'Status'];
         },
         exportRow(r, isEmployee) {
           return isEmployee ? [r.period, r.gross, r.deductions, r.net, r.status] : [r.period, r.employeeCount, r.totalAmount, r.importedBy, r.status];
@@ -7193,9 +7649,9 @@ var qrcode = function() {
         stats(s, isEmployee) {
           return isEmployee ? [
             { label: 'Total Slip', value: s.count },
-            { label: 'Gross', value: fmtCurrency(s.gross) },
+            { label: 'Gaji Bruto', value: fmtCurrency(s.gross) },
             { label: 'Potongan', value: fmtCurrency(s.deductions), color: 'var(--c-warning)' },
-            { label: 'Take Home Pay', value: fmtCurrency(s.net), color: 'var(--c-success)' }
+            { label: 'Gaji Bersih', value: fmtCurrency(s.net), color: 'var(--c-success)' }
           ] : [
             { label: 'Jumlah Payroll', value: s.count },
             { label: 'Karyawan', value: s.employeeCount },
@@ -7230,13 +7686,13 @@ var qrcode = function() {
           const base = [
             { key: 'date', label: 'Tanggal', sortable: true, render: r => fmtDate(r.date) },
             { key: 'shift', label: 'Shift' },
-            { key: 'checkIn', label: 'Clock In' },
+            { key: 'checkIn', label: 'Absen Masuk' },
             { key: 'lateMin', label: 'Menit Telat', sortable: true, render: r => `<span class="mono" style="color:var(--c-warning);font-weight:600;">${r.lateMin}m</span>` }
           ];
           return isEmployee ? base : [{ key: 'employeeName', label: 'Karyawan', sortable: true }, { key: 'department', label: 'Departemen', sortable: true }].concat(base);
         },
         exportHeaders(isEmployee) {
-          const base = ['Tanggal', 'Shift', 'Clock In', 'Menit Telat'];
+          const base = ['Tanggal', 'Shift', 'Absen Masuk', 'Menit Terlambat'];
           return isEmployee ? base : ['Karyawan', 'Departemen'].concat(base);
         },
         exportRow(r, isEmployee) {
@@ -7306,17 +7762,17 @@ var qrcode = function() {
 
     function renderReports(main) {
       const reports = [
-        { key: 'attendance', label: 'Attendance Report', icon: 'attendance', desc: 'Rekap kehadiran, keterlambatan, dan ketidakhadiran per periode.' },
-        { key: 'leave', label: 'Leave Report', icon: 'requests', desc: 'Rekap penggunaan cuti per karyawan dan departemen.' },
-        { key: 'overtime', label: 'Overtime Report', icon: 'clock', desc: 'Rekap jam lembur per karyawan dan departemen.' },
-        { key: 'payroll', label: 'Payroll Report', icon: 'payroll', desc: 'Rekap total payroll per periode.' },
-        { key: 'employee-summary', label: 'Employee Summary', icon: 'employee', desc: 'Ringkasan headcount per departemen dan status.' },
-        { key: 'late-report', label: 'Late Report', icon: 'clock', desc: 'Detail keterlambatan per karyawan (menit) per periode.' }
+        { key: 'attendance', label: 'Laporan Kehadiran', icon: 'attendance', desc: 'Rekap kehadiran, keterlambatan, dan ketidakhadiran per periode.' },
+        { key: 'leave', label: 'Laporan Cuti', icon: 'requests', desc: 'Rekap penggunaan cuti per karyawan dan departemen.' },
+        { key: 'overtime', label: 'Laporan Lembur', icon: 'clock', desc: 'Rekap jam lembur per karyawan dan departemen.' },
+        { key: 'payroll', label: 'Laporan Penggajian', icon: 'payroll', desc: 'Rekap total penggajian per periode.' },
+        { key: 'employee-summary', label: 'Ringkasan Karyawan', icon: 'employee', desc: 'Ringkasan jumlah karyawan per departemen dan status.' },
+        { key: 'late-report', label: 'Laporan Keterlambatan', icon: 'clock', desc: 'Detail keterlambatan per karyawan (menit) per periode.' }
       ];
       const isEmployee = AppState.user.role === 'Employee';
       const curPeriod = AppState.rosterMonth.year + '-' + String(AppState.rosterMonth.month + 1).padStart(2, '0');
       main.innerHTML = `
-    <div class="page-head"><div><h1>Reports</h1><div class="sub">Laporan operasional on-demand</div></div></div>
+    <div class="page-head"><div><h1>Laporan</h1><div class="sub">Laporan operasional sesuai periode</div></div></div>
     <div class="grid grid-3" style="margin-bottom:var(--sp-7);">
       ${reports.map(r => `<div class="card card-pad" style="cursor:pointer;" data-report="${r.key}">
         <div class="icon-badge" style="width:38px;height:38px;background:var(--c-primary-100);color:var(--c-primary-600);border-radius:var(--radius-md);display:flex;align-items:center;justify-content:center;margin-bottom:var(--sp-4);">${ic(r.icon)}</div>
@@ -7324,7 +7780,7 @@ var qrcode = function() {
       </div>`).join('')}
     </div>
     <div class="card">
-      <div class="card-head"><h3>Attendance Summary &middot; ${isEmployee ? 'Riwayat Saya' : 'Seluruh Tim'} &middot; ${fmtDate(new Date())}</h3><button class="btn btn-outline btn-sm" id="btn-export-report">${ic('export')}<span>Export Excel</span></button></div>
+      <div class="card-head"><h3>Ringkasan Kehadiran &middot; ${isEmployee ? 'Riwayat Saya' : 'Seluruh Tim'} &middot; ${fmtDate(new Date())}</h3><button class="btn btn-outline btn-sm" id="btn-export-report">${ic('export')}<span>Ekspor Excel</span></button></div>
       <div class="card-body">
         <div id="rep-stats" class="grid grid-4" style="margin-bottom:var(--sp-6);"><div class="section-loader"><div class="spinner"></div></div></div>
         <div id="rep-table"></div>
@@ -7346,8 +7802,8 @@ var qrcode = function() {
           columns: isEmployee ? [
             { key: 'date', label: 'Tanggal', sortable: true, render: r => fmtDate(r.date) },
             { key: 'shift', label: 'Shift' },
-            { key: 'checkIn', label: 'Clock In' },
-            { key: 'checkOut', label: 'Clock Out', render: r => r.checkOut || '<span class="text-2">—</span>' },
+            { key: 'checkIn', label: 'Absen Masuk' },
+            { key: 'checkOut', label: 'Absen Pulang', render: r => r.checkOut || '<span class="text-2">—</span>' },
             { key: 'status', label: 'Status', render: r => reportStatusBadge(r.status) },
             { key: 'earlyMin', label: 'Pulang Awal', render: r => r.earlyMin > 0 ? `<span class="text-2">${r.earlyMin}m</span>` : '<span class="text-2">—</span>' }
           ] : [
@@ -7363,10 +7819,10 @@ var qrcode = function() {
         if (!summaryRows.length) { Toast.show('warning', 'Belum ada data periode ini untuk diexport.'); return; }
         const btn = $('#btn-export-report');
         const restore = setBtnLoading(btn, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Mengekspor...</span>');
-        const headers = isEmployee ? ['Tanggal', 'Shift', 'Clock In', 'Clock Out', 'Status', 'Pulang Awal (m)'] : ['Departemen', 'Karyawan', 'Tanggal', 'Status', 'Pulang Awal (m)'];
+        const headers = isEmployee ? ['Tanggal', 'Shift', 'Absen Masuk', 'Absen Pulang', 'Status', 'Pulang Awal (menit)'] : ['Departemen', 'Karyawan', 'Tanggal', 'Status', 'Pulang Awal (menit)'];
         const rows = summaryRows.map(r => isEmployee ? [r.date, r.shift, r.checkIn, r.checkOut || '', r.status, r.earlyMin > 0 ? r.earlyMin : ''] : [r.department, r.employee, r.date, r.status, r.earlyMin > 0 ? r.earlyMin : '']);
         exportToExcel('Attendance_Summary_' + curPeriod + '.xlsx', headers, rows)
-          .then(() => Toast.show('success', 'Report diexport ke Excel.'))
+          .then(() => Toast.show('success', 'Laporan diekspor ke Excel.'))
           .catch(err => Toast.show('error', err.message)).finally(() => restore());
       };
       $$('[data-report]', main).forEach(c => c.onclick = () => openReportModal(reports.find(r => r.key === c.dataset.report)));
@@ -7381,7 +7837,7 @@ var qrcode = function() {
       const curPeriod = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
       main.innerHTML = `
     <div class="page-head">
-      <div><h1>Attendance Analytics</h1><div class="sub">Tren keterlambatan &amp; ketidakhadiran per karyawan dan departemen</div></div>
+      <div><h1>Analitik Kehadiran</h1><div class="sub">Tren keterlambatan dan ketidakhadiran per karyawan dan departemen</div></div>
       <div class="page-head-actions"><input class="input" type="month" id="an-period" value="${curPeriod}" style="max-width:190px;"></div>
     </div>
     <div id="an-stats" class="grid grid-5" style="margin-bottom:var(--sp-7);"><div class="section-loader"><div class="spinner"></div></div></div>
@@ -7416,19 +7872,19 @@ var qrcode = function() {
             columns: [
               { key: 'employeeName', label: 'Karyawan', sortable: true },
               { key: 'department', label: 'Departemen', sortable: true },
-              { key: 'records', label: 'Record', render: r => `<span class="mono">${r.records}</span>` },
-              { key: 'onTime', label: 'On Time', render: r => `<span class="mono">${r.onTime}</span>` },
+              { key: 'records', label: 'Catatan', render: r => `<span class="mono">${r.records}</span>` },
+              { key: 'onTime', label: 'Tepat waktu', render: r => `<span class="mono">${r.onTime}</span>` },
               { key: 'late', label: 'Terlambat', render: r => `<span class="mono">${r.late}</span>` },
-              { key: 'incomplete', label: 'Tdk Lengkap', render: r => `<span class="mono">${r.incomplete}</span>` },
-              { key: 'lateMinTotal', label: 'Total Menit Telat', render: r => r.lateMinTotal > 0 ? `<span class="mono" style="color:var(--c-warning);">${r.lateMinTotal}m</span>` : '<span class="text-2">—</span>' },
-              { key: 'avgCheckIn', label: 'Rata2 Clock-in', render: r => r.avgCheckIn || '<span class="text-2">—</span>' },
+              { key: 'incomplete', label: 'Tidak Lengkap', render: r => `<span class="mono">${r.incomplete}</span>` },
+              { key: 'lateMinTotal', label: 'Total Menit Terlambat', render: r => r.lateMinTotal > 0 ? `<span class="mono" style="color:var(--c-warning);">${r.lateMinTotal} menit</span>` : '<span class="text-2">—</span>' },
+              { key: 'avgCheckIn', label: 'Rata-rata Absen Masuk', render: r => r.avgCheckIn || '<span class="text-2">—</span>' },
               { key: 'totalHoursHr', label: 'Total Jam', render: r => {
                 const act = (r.totalHoursHr !== undefined && r.totalHoursHr !== '') ? r.totalHoursHr : 0;
                 const tgt = (r.targetHoursHr !== undefined && r.targetHoursHr !== '') ? r.targetHoursHr : 0;
                 const color = tgt > 0 && act < tgt ? 'var(--c-warning)' : 'var(--c-info)';
                 return `<span class="mono" style="color:${color};">${act} jam${tgt > 0 ? ` / ${tgt} jam` : ''}</span>`;
               } },
-              { key: 'avgDurationHr', label: 'Rata2 Durasi (jam)', render: r => r.avgDurationHr || '<span class="text-2">—</span>' }
+              { key: 'avgDurationHr', label: 'Rata-rata Durasi (jam)', render: r => r.avgDurationHr || '<span class="text-2">—</span>' }
             ], data: res.byEmployee || [], searchKeys: ['employeeName', 'department'], emptyText: 'Tidak ada data absensi untuk periode ini.'
           });
         }).catch(err => {
@@ -7447,16 +7903,16 @@ var qrcode = function() {
           ${weeks.map(w => `
           <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;">
             <div style="width:100%;display:flex;justify-content:center;gap:3px;align-items:flex-end;height:120px;">
-              <div style="width:26%;background:var(--c-success);height:${Math.max(2, Math.round(w.onTime / max * 100))}%;border-radius:3px 3px 0 0;" title="On Time ${w.onTime}"></div>
+              <div style="width:26%;background:var(--c-success);height:${Math.max(2, Math.round(w.onTime / max * 100))}%;border-radius:3px 3px 0 0;" title="Tepat waktu ${w.onTime}"></div>
               <div style="width:26%;background:var(--c-warning);height:${Math.max(2, Math.round(w.late / max * 100))}%;border-radius:3px 3px 0 0;" title="Terlambat ${w.late}"></div>
               <div style="width:26%;background:var(--c-danger);height:${Math.max(2, Math.round(w.incomplete / max * 100))}%;border-radius:3px 3px 0 0;" title="Tidak lengkap ${w.incomplete}"></div>
             </div>
-            <div class="text-2" style="font-size:11px;">Minggu ${w.week}</div>
-            <div class="text-2" style="font-size:10px;">${w.records} rec</div>
+            <div class="text-2" style="font-size:12px;">Minggu ${w.week}</div>
+            <div class="text-2" style="font-size:12px;">${w.records} catatan</div>
           </div>`).join('')}
         </div>
-        <div style="display:flex;gap:var(--sp-5);margin-top:var(--sp-3);font-size:11px;">
-          <span style="display:inline-flex;align-items:center;gap:5px;"><i style="width:10px;height:10px;border-radius:2px;background:var(--c-success);display:inline-block;"></i>On Time</span>
+        <div style="display:flex;gap:var(--sp-5);margin-top:var(--sp-3);font-size:13px;flex-wrap:wrap;">
+          <span style="display:inline-flex;align-items:center;gap:5px;"><i style="width:10px;height:10px;border-radius:2px;background:var(--c-success);display:inline-block;"></i>Tepat waktu</span>
           <span style="display:inline-flex;align-items:center;gap:5px;"><i style="width:10px;height:10px;border-radius:2px;background:var(--c-warning);display:inline-block;"></i>Terlambat</span>
           <span style="display:inline-flex;align-items:center;gap:5px;"><i style="width:10px;height:10px;border-radius:2px;background:var(--c-danger);display:inline-block;"></i>Tidak Lengkap</span>
         </div>
@@ -7484,7 +7940,7 @@ var qrcode = function() {
         if (!current || !current.byEmployee || !current.byEmployee.length) { Toast.show('warning', 'Belum ada data untuk diexport.'); return; }
         const btn = $('#btn-export-an');
         const restore = setBtnLoading(btn, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div><span>Mengekspor...</span>');
-        const headers = ['Karyawan', 'Departemen', 'Record', 'On Time', 'Terlambat', 'Tidak Lengkap', 'Total Menit Telat', 'Rata2 Clock-in', 'Total Jam (jam)', 'Target Jam (jam)', 'Rata2 Durasi (jam)'];
+        const headers = ['Karyawan', 'Departemen', 'Catatan', 'Tepat waktu', 'Terlambat', 'Tidak Lengkap', 'Total Menit Terlambat', 'Rata-rata Absen Masuk', 'Total Jam', 'Target Jam', 'Rata-rata Durasi (jam)'];
         const rows = current.byEmployee.map(r => [r.employeeName, r.department, r.records, r.onTime, r.late, r.incomplete, r.lateMinTotal, r.avgCheckIn, r.totalHoursHr, r.targetHoursHr, r.avgDurationHr]);
         exportToExcel('Attendance_Analytics_' + $('#an-period').value + '.xlsx', headers, rows)
           .then(() => Toast.show('success', 'Analytics diexport ke Excel.'))
@@ -7501,34 +7957,34 @@ var qrcode = function() {
        ========================================================= */
     function renderAdministration(main) {
       main.innerHTML = `
-    <div class="page-head"><div><h1>Administration</h1><div class="sub">Users, Departments, Positions, Shift Master, System Settings</div></div></div>
+    <div class="page-head"><div><h1>Administrasi</h1><div class="sub">Pengguna, departemen, posisi, shift, pengumuman, dan pengaturan sistem</div></div></div>
     <div class="tabs">
-      <div class="tab active" data-tab="users">Users</div>
-      <div class="tab" data-tab="departments">Departments</div>
-      <div class="tab" data-tab="positions">Positions</div>
-      <div class="tab" data-tab="shifts">Shift Master</div>
-      <div class="tab" data-tab="announcements">Announcements</div>
-      <div class="tab" data-tab="settings">System Settings</div>
-      <div class="tab" data-tab="leave">Leave Quota</div>
+      <div class="tab active" data-tab="users">Pengguna</div>
+      <div class="tab" data-tab="departments">Departemen</div>
+      <div class="tab" data-tab="positions">Posisi</div>
+      <div class="tab" data-tab="shifts">Shift</div>
+      <div class="tab" data-tab="announcements">Pengumuman</div>
+      <div class="tab" data-tab="settings">Pengaturan</div>
+      <div class="tab" data-tab="leave">Kuota Cuti</div>
     </div>
     <div class="card" id="admin-tab-body"></div>`;
       const panels = {
         users() {
-          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>System Users</h3><button class="btn btn-primary btn-sm" id="btn-add-user">${ic('plus')}<span>Tambah User</span></button></div><div id="ad-users"></div>`;
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Pengguna Sistem</h3><button class="btn btn-primary btn-sm" id="btn-add-user">${ic('plus')}<span>Tambah Pengguna</span></button></div><div id="ad-users"></div>`;
           const dt = DataTable($('#ad-users'), {
             columns: [
               { key: 'fullName', label: 'Nama', sortable: true },
-              { key: 'username', label: 'Username', sortable: true, render: r => `<span class="mono">${r.username}</span>` },
-              { key: 'role', label: 'Role', render: r => `<span class="badge badge-info">${ROLE_LABEL[r.role]}</span>` },
+              { key: 'username', label: 'Nama pengguna', sortable: true, render: r => `<span class="mono">${r.username}</span>` },
+              { key: 'role', label: 'Peran', render: r => `<span class="badge badge-info">${ROLE_LABEL[r.role]}</span>` },
               { key: 'department', label: 'Departemen' },
               { key: 'active', label: 'Status', render: r => r.active ? `<span class="badge badge-success">Aktif</span>` : `<span class="badge badge-danger">Nonaktif</span>` },
-              { key: '_actions', label: '', render: r => `<div class="dt-row-actions"><button class="btn btn-ghost btn-icon" data-reset="${r.username}" title="Reset Password">${ic('settings')}</button></div>` }
+              { key: '_actions', label: '', render: r => `<div class="dt-row-actions"><button class="btn btn-ghost btn-icon" data-reset="${r.username}" title="Atur ulang kata sandi">${ic('settings')}</button></div>` }
             ], data: [], loading: true,
             afterRender() {
               $$('[data-reset]', $('#ad-users')).forEach(b => b.onclick = () => {
                 const restore = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div>');
                 AdminService.resetPassword(b.dataset.reset).then(res => {
-                  Modal.open({ title: 'Password Direset', bodyHtml: `<p>Password sementara untuk <b>${b.dataset.reset}</b>:</p><p class="mono" style="font-size:18px;font-weight:700;">${res.tempPassword}</p><p class="text-2" style="font-size:12px;">Sampaikan ke user secara langsung — tidak dikirim otomatis.</p>`, actions: [{ label: 'Tutup', cls: 'btn-outline' }] });
+                  Modal.open({ title: 'Kata sandi diatur ulang', bodyHtml: `<p>Kata sandi sementara untuk <b>${b.dataset.reset}</b>:</p><p class="mono" style="font-size:18px;font-weight:700;">${res.tempPassword}</p><p class="text-2" style="font-size:13px;">Sampaikan langsung kepada pengguna — kata sandi tidak dikirim otomatis.</p>`, actions: [{ label: 'Tutup', cls: 'btn-outline' }] });
                 }).catch(err => Toast.show('error', err.message)).finally(() => restore());
               });
             }
@@ -7538,10 +7994,10 @@ var qrcode = function() {
           $('#btn-add-user').onclick = () => AdminService.departments().then(depts => Modal.open({
             title: 'Tambah User', bodyHtml: `
         <div class="field"><label>Nama Lengkap</label><input class="input" id="au-name"></div>
-        <div class="field"><label>Username</label><input class="input" id="au-username"></div>
+        <div class="field"><label>Nama pengguna</label><input class="input" id="au-username"></div>
         <div class="field"><label>Departemen</label><select class="select" id="au-department"><option value="">— Pilih departemen —</option>${depts.filter(d => d.active).map(d => `<option value="${escapeHtml(d.name)}">${escapeHtml(d.name)}</option>`).join('')}</select></div>
         <div class="field"><label>Role</label><select class="select" id="au-role">${Object.keys(ROLE_LABEL).map(r => `<option value="${r}">${ROLE_LABEL[r]}</option>`).join('')}</select></div>
-        <div class="field"><label>Password</label><input class="input" type="text" id="au-password" placeholder="Kosongkan untuk password acak otomatis"><div class="field-err" id="au-password-err">Password minimal 6 karakter.</div></div>`,
+        <div class="field"><label>Kata sandi</label><input class="input" type="text" id="au-password" placeholder="Kosongkan untuk membuat kata sandi acak"><div class="field-err" id="au-password-err">Kata sandi minimal 6 karakter.</div></div>`,
             actions: [{ label: 'Batal', cls: 'btn-outline' }, {
               label: 'Simpan', cls: 'btn-primary', close: false, onClick: (btn) => {
                 const username = $('#au-username').value.trim(), fullName = $('#au-name').value.trim(), role = $('#au-role').value;
@@ -7552,7 +8008,7 @@ var qrcode = function() {
                 const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Menyimpan...</span>');
                 AdminService.addUser({ username, fullName, role, department: department || undefined, password: password || undefined }).then(res => {
                   Modal.close();
-                  Modal.open({ title: 'User Ditambahkan', bodyHtml: `<p>Password untuk <b>${res.username}</b>:</p><p class="mono" style="font-size:18px;font-weight:700;">${res.tempPassword}</p><p class="text-2" style="font-size:12px;">${password ? 'Password sesuai yang diinput.' : 'Password dibuat otomatis — sampaikan ke user secara langsung.'}</p>`, actions: [{ label: 'Tutup', cls: 'btn-outline' }] });
+                  Modal.open({ title: 'Pengguna ditambahkan', bodyHtml: `<p>Kata sandi untuk <b>${res.username}</b>:</p><p class="mono" style="font-size:18px;font-weight:700;">${res.tempPassword}</p><p class="text-2" style="font-size:13px;">${password ? 'Kata sandi sesuai yang dimasukkan.' : 'Kata sandi dibuat otomatis — sampaikan langsung kepada pengguna.'}</p>`, actions: [{ label: 'Tutup', cls: 'btn-outline' }] });
                   loadUsers();
                 }).catch(err => { Toast.show('error', err.message); restore(); });
               }
@@ -7560,7 +8016,7 @@ var qrcode = function() {
           })).catch(err => Toast.show('error', err.message));
         },
         departments() {
-          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Departments</h3></div><div id="ad-dept"></div>`;
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Departemen</h3></div><div id="ad-dept"></div>`;
           const dt = DataTable($('#ad-dept'), {
             columns: [
               { key: 'name', label: 'Nama Departemen', sortable: true },
@@ -7570,7 +8026,7 @@ var qrcode = function() {
           AdminService.departments().then(d => dt.setData(d)).catch(err => Toast.show('error', err.message));
         },
         positions() {
-          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Positions</h3></div><div id="ad-pos"></div>`;
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Posisi</h3></div><div id="ad-pos"></div>`;
           const dt = DataTable($('#ad-pos'), {
             columns: [
               { key: 'name', label: 'Nama Posisi', sortable: true },
@@ -7581,7 +8037,7 @@ var qrcode = function() {
           AdminService.positions().then(d => dt.setData(d)).catch(err => Toast.show('error', err.message));
         },
         shifts() {
-          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Shift Master</h3><button class="btn btn-primary btn-sm" id="btn-add-shift">${ic('plus')}<span>Tambah Shift</span></button></div><div id="ad-shift"></div>`;
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Data Shift</h3><button class="btn btn-primary btn-sm" id="btn-add-shift">${ic('plus')}<span>Tambah Shift</span></button></div><div id="ad-shift"></div>`;
           const dt = DataTable($('#ad-shift'), {
             columns: [
               { key: 'code', label: 'Kode', sortable: true, render: r => `<span class="mono" style="font-weight:700;">${r.code}</span>` },
@@ -7619,7 +8075,7 @@ var qrcode = function() {
           });
         },
         announcements() {
-          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Announcements</h3><button class="btn btn-primary btn-sm" id="btn-add-ann">${ic('plus')}<span>Buat Pengumuman</span></button></div><div id="ad-ann"></div>`;
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Pengumuman</h3><button class="btn btn-primary btn-sm" id="btn-add-ann">${ic('plus')}<span>Buat Pengumuman</span></button></div><div id="ad-ann"></div>`;
           let allAnns = [];
           let deptListAnn = [];
           AdminService.departments().then(d => { deptListAnn = d.filter(x=>x.active); }).catch(()=>{});
@@ -7746,7 +8202,7 @@ var qrcode = function() {
           $('#btn-add-ann').onclick=()=> openAnnModal(null);
         },
         announcements() {
-          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Announcements</h3><button class="btn btn-primary btn-sm" id="btn-add-ann">${ic('plus')}<span>Buat Pengumuman</span></button></div><div id="ad-ann"></div>`;
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Pengumuman</h3><button class="btn btn-primary btn-sm" id="btn-add-ann">${ic('plus')}<span>Buat Pengumuman</span></button></div><div id="ad-ann"></div>`;
           let allAnns = [];
           let deptListAnn = [];
           AdminService.departments().then(d => { deptListAnn = d.filter(x=>x.active); }).catch(()=>{});
@@ -7890,7 +8346,7 @@ var qrcode = function() {
           $('#btn-add-ann').onclick=()=> openAnnModal(null);
         },
         announcements() {
-          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Announcements</h3><button class="btn btn-primary btn-sm" id="btn-add-ann">${ic('plus')}<span>Buat Pengumuman</span></button></div><div id="ad-ann"></div>`;
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Pengumuman</h3><button class="btn btn-primary btn-sm" id="btn-add-ann">${ic('plus')}<span>Buat Pengumuman</span></button></div><div id="ad-ann"></div>`;
           let allAnns = [];
           let deptListAnn = [];
           AdminService.departments().then(d => { deptListAnn = d.filter(x=>x.active); }).catch(()=>{});
@@ -8040,29 +8496,53 @@ var qrcode = function() {
           AdminService.getSettings().then(s => {
             if (!s || typeof s !== 'object') { body.innerHTML = '<div class="card-body"><div class="text-2">Pengaturan tidak bisa dimuat. Muat ulang halaman (Ctrl+Shift+R) dan coba lagi.</div></div>'; return; }
             const mt = s.maintenance_mode === 'true' || s.maintenance_mode === true;
-            body.innerHTML = `
-          <div class="card-body">
-          <div class="field"><label>Radius GPS Absensi (meter)</label><input class="input" id="st-radius" value="${s.gps_radius_m || 100}" style="max-width:180px;"></div>
-          <div class="grid grid-2" style="gap:var(--sp-4);">
-            <div class="field"><label>Latitude Kantor</label><input class="input" type="number" step="any" id="st-lat" value="${s.restaurant_lat != null && s.restaurant_lat !== '' ? s.restaurant_lat : -8.8188761}"></div>
-            <div class="field"><label>Longitude Kantor</label><input class="input" type="number" step="any" id="st-lng" value="${s.restaurant_lng != null && s.restaurant_lng !== '' ? s.restaurant_lng : 115.1156128}"></div>
-          </div>
-          <div class="field"><label>Toleransi Keterlambatan (menit)</label><input class="input" id="st-tolerance" value="${s.late_tolerance_min || 15}" style="max-width:180px;"></div>
-          <div class="field"><label>Perbarui Status Telat Catatan Lama</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Hitung ulang status Late/On Time memakai ShiftMaster &amp; toleransi terbaru (mis. setelah jam mulai shift dikoreksi di spreadsheet).</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><input type="date" class="input" id="st-recalc-from" style="max-width:170px;"><span class="text-2">s/d</span><input type="date" class="input" id="st-recalc-to" style="max-width:170px;"><button class="btn btn-outline" id="btn-recalc-status">${ic('clock')}<span>Hitung Ulang</span></button></div></div>
-          <div class="field"><label>Perbaiki Format Tanggal/Jam ISO</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Ubah tanggal/jam di Attendance &amp; Requests yang masih berformat ISO menjadi normal (YYYY-MM-DD &amp; HH:MM).</div><button class="btn btn-outline" id="btn-repair-iso">${ic('clock')}<span>Perbaiki Data Sekarang</span></button></div>
-          <div class="field"><label>Audit Konsistensi Absensi</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Cari baris Attendance yang tidak konsisten: selfie di Drive tapi tanpa clock-in, baris tanpa jam, atau jam lengkap tanpa foto. Baris sebelum tanggal cutoff (data migrasi) diabaikan.</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span class="text-2" style="font-size:12px;">Abaikan data lama ≤</span><input type="date" class="input" id="st-audit-cutoff" value="${s.audit_legacy_cutoff || '2026-08-07'}" style="max-width:170px;"><button class="btn btn-outline" id="btn-audit-att">${ic('search')}<span>Audit Sekarang</span></button></div></div>
-          <div class="field"><label>Isi Otomatis Hari Libur / Off / PH / Cuti / On-Call</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Setiap hari pada jam yang diatur, sistem membaca Roster dan membuat baris Attendance untuk karyawan yang kodenya ada di daftar, jadi report lengkap tanpa clock-in. Baris tidak dibuat ganda &amp; akan di-upgrade jika karyawan ternyata clock-in.</div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div class="toggle ${s.auto_fill_enabled === 'true' || s.auto_fill_enabled === true ? 'on' : ''}" id="st-autofill-enable" title="Aktifkan isi otomatis"></div><span class="text-2">Aktif</span></div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:var(--sp-2);"><span class="text-2" style="font-size:12px;">Jam (0–23):</span><input class="input" id="st-autofill-hour" value="${s.auto_fill_hour != null ? s.auto_fill_hour : 10}" style="max-width:80px;"><span class="text-2" style="font-size:12px;">Kode:</span><input class="input" id="st-autofill-codes" value="${s.auto_fill_codes || 'OFF,EXOFF,DC,PH,AL,UPL,ON'}" style="min-width:240px;"></div></div>
-          <div class="field"><label>Isi Otomatis Sekarang (Backfill)</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Jalankan pengisian manual untuk rentang tanggal (mis. periode yang sudah lewat).</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><input type="date" class="input" id="st-autofill-from" style="max-width:170px;"><span class="text-2">s/d</span><input type="date" class="input" id="st-autofill-to" style="max-width:170px;"><button class="btn btn-outline" id="btn-run-autofill">${ic('clock')}<span>Isi Sekarang</span></button></div></div>
-          <div class="field"><label>Folder Drive &mdash; Foto Profil</label><input class="input" id="st-drive-profile" value="${s.drive_profile_folder_id || ''}" placeholder="ID folder (dari URL Drive). Kosongkan = otomatis dibuat."></div>
-          <div class="field"><label>Folder Drive &mdash; Surat Dokter (Sick Leave)</label><input class="input" id="st-drive-sick" value="${s.drive_sickleave_folder_id || ''}" placeholder="ID folder (dari URL Drive). Kosongkan = otomatis dibuat."></div>
-          <div class="field"><label>Folder Drive &mdash; Selfie Absensi</label><input class="input" id="st-drive-selfie" value="${s.attendance_selfie_folder_id || ''}" placeholder="ID folder (dari URL Drive). Kosongkan = otomatis dibuat."></div>
-          <div class="text-2" style="font-size:12px;">Cara ambil ID folder: buka folder di Google Drive &rarr; salin bagian ID di URL (<span class="mono">drive.google.com/drive/folders/&lt;ID&gt;</span>). Foto profil, surat dokter, &amp; selfie absensi disimpan di Drive, bukan di sel spreadsheet.</div>
-          <div class="field"><label>Pengaturan Payroll</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Komponen payroll (income/deduction), aset slip gaji (logo, tanda tangan, font), identitas slip (penandatangan, perusahaan, lokasi) &mdash; dibuka di modal terpisah.</div><button class="btn btn-outline" id="btn-open-payroll-settings">${ic('settings')}<span>Buka Payroll Settings</span></button></div>
-          <div class="field"><label>Penyimpanan Selfie Absensi</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Selfie dari periode yang sudah selesai otomatis dihapus permanen saat clock-in pertama di periode baru. Jalankan pembersihan sekarang:</div><button class="btn btn-outline" id="btn-cleanup-selfies">${ic('delete')}<span>Bersihkan Foto Absensi Lama</span></button></div>
-          <div class="field"><label>Backfill Request Lewat</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Approved lewat tapi attendance belum kecatet — <b>hanya Early Leave</b> untuk sementara. Pilih periode (26-25) atau kosongkan untuk semua lewat.</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><input class="input" type="month" id="backfill-month" style="max-width:170px;"><button class="btn btn-outline" id="btn-backfill-preview">${ic('search')}<span>Preview Early Leave</span></button><button class="btn btn-outline" id="btn-backfill-run">${ic('clock')}<span>Jalankan Early Leave</span></button><span class="text-2" style="font-size:11px;" id="backfill-hint"></span></div><div class="text-2" style="font-size:11px;margin-top:6px;color:var(--c-text-2);" id="backfill-result"></div></div>
-          <div class="field"><label>Diagnostik Push Notification</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Cek konfigurasi push, lihat device yang terdaftar, dan kirim uji coba ke akun Anda sendiri. Announcement memakai mekanisme yang sama &mdash; kalau "Sinkron Worker" gagal, semua push (termasuk announcement) tidak terkirim.</div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-outline" id="btn-push-health">${ic('search')}<span>Cek Konfigurasi</span></button><button class="btn btn-outline" id="btn-push-subs">${ic('employee')}<span>Daftar Device</span></button><button class="btn btn-outline" id="btn-push-test">${ic('announcement')}<span>Kirim Uji</span></button></div><div id="push-diag-out" style="margin-top:var(--sp-3);"></div></div>
-          <div class="field" style="margin-top:6px;"><label>Mode Maintenance</label><div style="display:flex;align-items:center;gap:10px;"><div class="toggle ${mt ? 'on' : ''}" id="st-maintenance" title="Aktifkan mode maintenance"></div><div class="text-2" style="font-size:12px;">Saat aktif, semua pengguna melihat halaman pemeliharaan dan halaman menyegarkan otomatis saat mode dimatikan.</div></div></div>
-          <button class="btn btn-primary" id="btn-save-settings">${ic('save')}<span>Simpan Pengaturan</span></button>
+          body.innerHTML = `
+          <div class="card-body admin-settings">
+            <section class="admin-settings-group">
+              <h3>Aturan Kehadiran</h3>
+              <p>Lokasi kantor dan toleransi waktu yang digunakan saat mencatat kehadiran.</p>
+              <div class="field"><label>Radius GPS Absensi (meter)</label><input class="input" id="st-radius" value="${s.gps_radius_m || 100}" style="max-width:180px;"></div>
+              <div class="grid grid-2" style="gap:var(--sp-4);">
+                <div class="field"><label>Latitude Kantor</label><input class="input" type="number" step="any" id="st-lat" value="${s.restaurant_lat != null && s.restaurant_lat !== '' ? s.restaurant_lat : -8.8188761}"></div>
+                <div class="field"><label>Longitude Kantor</label><input class="input" type="number" step="any" id="st-lng" value="${s.restaurant_lng != null && s.restaurant_lng !== '' ? s.restaurant_lng : 115.1156128}"></div>
+              </div>
+              <div class="field"><label>Toleransi Keterlambatan (menit)</label><input class="input" id="st-tolerance" value="${s.late_tolerance_min || 15}" style="max-width:180px;"></div>
+            </section>
+            <section class="admin-settings-group">
+              <h3>Pengisian Kehadiran Otomatis</h3>
+              <p>Membuat catatan kehadiran untuk kode jadwal tertentu pada waktu yang ditentukan.</p>
+              <div class="field"><label>Isi Otomatis Hari Libur / OFF / PH / Cuti / On-call</label><div class="text-2" style="font-size:13px;margin-bottom:var(--sp-2);">Sistem membaca roster setiap hari dan membuat catatan untuk kode yang dipilih. Catatan tidak dibuat ganda dan akan diperbarui jika karyawan ternyata melakukan absensi.</div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div class="toggle ${s.auto_fill_enabled === 'true' || s.auto_fill_enabled === true ? 'on' : ''}" id="st-autofill-enable" title="Aktifkan isi otomatis"></div><span class="text-2">Aktif</span></div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:var(--sp-2);"><span class="text-2" style="font-size:13px;">Jam (0–23):</span><input class="input" id="st-autofill-hour" value="${s.auto_fill_hour != null ? s.auto_fill_hour : 10}" style="max-width:80px;"><span class="text-2" style="font-size:13px;">Kode:</span><input class="input" id="st-autofill-codes" value="${s.auto_fill_codes || 'OFF,EXOFF,DC,PH,AL,UPL,ON'}" style="min-width:240px;"></div></div>
+            </section>
+            <section class="admin-settings-group">
+              <h3>Penyimpanan dan Penggajian</h3>
+              <div class="field"><label>Folder Drive &mdash; Foto Profil</label><input class="input" id="st-drive-profile" value="${s.drive_profile_folder_id || ''}" placeholder="ID folder dari URL Drive. Kosongkan untuk dibuat otomatis."></div>
+              <div class="field"><label>Folder Drive &mdash; Surat Dokter (Cuti Sakit)</label><input class="input" id="st-drive-sick" value="${s.drive_sickleave_folder_id || ''}" placeholder="ID folder dari URL Drive. Kosongkan untuk dibuat otomatis."></div>
+              <div class="field"><label>Folder Drive &mdash; Selfie Absensi</label><input class="input" id="st-drive-selfie" value="${s.attendance_selfie_folder_id || ''}" placeholder="ID folder dari URL Drive. Kosongkan untuk dibuat otomatis."></div>
+              <div class="text-2" style="font-size:13px;">Untuk mengambil ID, buka folder Google Drive dan salin ID pada URL (<span class="mono">drive.google.com/drive/folders/&lt;ID&gt;</span>). Foto disimpan di Drive, bukan di spreadsheet.</div>
+              <div class="field"><label>Pengaturan Penggajian</label><div class="text-2" style="font-size:13px;margin-bottom:var(--sp-2);">Komponen pendapatan/potongan, aset slip gaji, serta identitas penandatangan dan perusahaan.</div><button class="btn btn-outline" id="btn-open-payroll-settings">${ic('settings')}<span>Buka Pengaturan Penggajian</span></button></div>
+            </section>
+            <section class="admin-settings-group">
+              <h3>Notifikasi Push</h3>
+              <div class="field"><label>Diagnostik Notifikasi Push</label><div class="text-2" style="font-size:13px;margin-bottom:var(--sp-2);">Periksa konfigurasi, lihat perangkat yang terdaftar, atau kirim uji coba ke akun Anda. Pengumuman menggunakan layanan push yang sama.</div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-outline" id="btn-push-health">${ic('search')}<span>Periksa Konfigurasi</span></button><button class="btn btn-outline" id="btn-push-subs">${ic('employee')}<span>Daftar Perangkat</span></button><button class="btn btn-outline" id="btn-push-test">${ic('announcement')}<span>Kirim Uji Coba</span></button></div><div id="push-diag-out" style="margin-top:var(--sp-3);"></div></div>
+            </section>
+            <details class="admin-settings-advanced">
+              <summary>Operasi lanjutan</summary>
+              <p>Berisi tindakan yang dapat mengubah data historis, menghapus berkas, atau membatasi akses ke aplikasi.</p>
+              <section class="admin-settings-group">
+                <h3>Perbaikan dan Audit Data</h3>
+                <div class="field"><label>Perbarui Status Terlambat pada Catatan Lama</label><div class="text-2" style="font-size:13px;margin-bottom:var(--sp-2);">Hitung ulang status terlambat/tepat waktu memakai data shift dan toleransi terbaru.</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><input type="date" class="input" id="st-recalc-from" style="max-width:170px;"><span class="text-2">s/d</span><input type="date" class="input" id="st-recalc-to" style="max-width:170px;"><button class="btn btn-outline" id="btn-recalc-status">${ic('clock')}<span>Hitung Ulang</span></button></div></div>
+                <div class="field"><label>Perbaiki Format Tanggal/Jam ISO</label><div class="text-2" style="font-size:13px;margin-bottom:var(--sp-2);">Ubah tanggal dan jam pada lembar Attendance dan Requests dari format ISO menjadi YYYY-MM-DD dan HH:MM.</div><button class="btn btn-outline" id="btn-repair-iso">${ic('clock')}<span>Perbaiki Data Sekarang</span></button></div>
+                <div class="field"><label>Audit Konsistensi Absensi</label><div class="text-2" style="font-size:13px;margin-bottom:var(--sp-2);">Cari selfie di Drive tanpa catatan masuk, catatan tanpa jam, atau jam lengkap tanpa foto. Data sebelum tanggal batas migrasi diabaikan.</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span class="text-2" style="font-size:13px;">Abaikan data lama hingga</span><input type="date" class="input" id="st-audit-cutoff" value="${s.audit_legacy_cutoff || '2026-08-07'}" style="max-width:170px;"><button class="btn btn-outline" id="btn-audit-att">${ic('search')}<span>Jalankan Audit</span></button></div></div>
+                <div class="field"><label>Isi Otomatis untuk Rentang Tanggal</label><div class="text-2" style="font-size:13px;margin-bottom:var(--sp-2);">Jalankan pengisian manual untuk rentang tanggal tertentu, misalnya periode yang sudah lewat.</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><input type="date" class="input" id="st-autofill-from" style="max-width:170px;"><span class="text-2">s/d</span><input type="date" class="input" id="st-autofill-to" style="max-width:170px;"><button class="btn btn-outline" id="btn-run-autofill">${ic('clock')}<span>Isi Sekarang</span></button></div></div>
+                <div class="field"><label>Perbaiki Pengajuan Lama</label><div class="text-2" style="font-size:13px;margin-bottom:var(--sp-2);">Hanya pengajuan Pulang Awal yang disetujui tetapi belum tercatat pada kehadiran. Pilih periode (tanggal 26–25) atau kosongkan untuk semua periode.</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><input class="input" type="month" id="backfill-month" style="max-width:170px;"><button class="btn btn-outline" id="btn-backfill-preview">${ic('search')}<span>Pratinjau Pulang Awal</span></button><button class="btn btn-outline" id="btn-backfill-run">${ic('clock')}<span>Jalankan Perbaikan</span></button><span class="text-2" style="font-size:12px;" id="backfill-hint"></span></div><div class="text-2" style="font-size:12px;margin-top:6px;color:var(--c-text-2);" id="backfill-result"></div></div>
+              </section>
+              <section class="admin-settings-group">
+                <h3>Foto dan Pemeliharaan Sistem</h3>
+                <div class="field"><label>Retensi Selfie Absensi</label><div class="text-2" style="font-size:13px;margin-bottom:var(--sp-2);">Selfie dari periode yang selesai akan dihapus permanen saat absensi pertama pada periode baru. Anda juga dapat menjalankan pembersihan sekarang.</div><button class="btn btn-outline" id="btn-cleanup-selfies">${ic('delete')}<span>Bersihkan Selfie Lama</span></button></div>
+                <div class="field"><label>Mode Pemeliharaan</label><div style="display:flex;align-items:center;gap:10px;"><div class="toggle ${mt ? 'on' : ''}" id="st-maintenance" title="Aktifkan mode pemeliharaan"></div><div class="text-2" style="font-size:13px;">Saat aktif, semua pengguna melihat halaman pemeliharaan. Aplikasi akan menyegarkan otomatis setelah mode dimatikan.</div></div></div>
+              </section>
+            </details>
+            <button class="btn btn-primary" id="btn-save-settings">${ic('save')}<span>Simpan Pengaturan</span></button>
           </div>`;
             $('#st-autofill-enable').onclick = () => {
               const t = $('#st-autofill-enable');
@@ -8074,16 +8554,29 @@ var qrcode = function() {
             $('#st-maintenance').onclick = () => {
               const t = $('#st-maintenance');
               const next = !t.classList.contains('on');
-              AdminService.updateSettings({ maintenance_mode: next }).then(() => { t.classList.toggle('on'); Toast.show('success', next ? 'Mode maintenance aktif.' : 'Mode maintenance dimatikan.'); })
-                .catch(err => Toast.show('error', err.message));
+              Modal.confirm({
+                title: next ? 'Aktifkan mode pemeliharaan?' : 'Nonaktifkan mode pemeliharaan?',
+                message: next ? 'Semua pengguna akan melihat halaman pemeliharaan dan tidak dapat menggunakan aplikasi sampai mode ini dimatikan.' : 'Pengguna dapat kembali menggunakan aplikasi setelah perubahan ini.',
+                confirmLabel: next ? 'Aktifkan' : 'Nonaktifkan',
+                danger: next,
+                closeOnConfirm: false,
+                onConfirm: btn => {
+                  const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Menyimpan...</span>');
+                  AdminService.updateSettings({ maintenance_mode: next })
+                    .then(() => { t.classList.toggle('on', next); Modal.close(); Toast.show('success', next ? 'Mode pemeliharaan aktif.' : 'Mode pemeliharaan dimatikan.'); })
+                    .catch(err => { Toast.show('error', err.message); restore(); });
+                }
+              });
             };
             $('#btn-cleanup-selfies').onclick = () => {
               Modal.confirm({
-                title: 'Bersihkan foto absensi lama?', message: 'Semua selfie dari periode sebelum periode berjalan akan dihapus permanen dari Drive (tidak bisa dikembalikan). Foto periode berjalan tidak tersentuh.', confirmLabel: 'Bersihkan', danger: true, onConfirm: () => {
-                  const btn = $('#btn-cleanup-selfies'); btn.disabled = true; btn.innerHTML = '<div class="spinner"></div><span>Membersihkan...</span>';
+                title: 'Bersihkan selfie absensi lama?', message: 'Semua selfie dari periode sebelum periode berjalan akan dihapus permanen dari Drive dan tidak dapat dipulihkan. Foto periode berjalan tidak tersentuh.', confirmLabel: 'Bersihkan', danger: true, closeOnConfirm: false, onConfirm: modalBtn => {
+                  const restoreModal = setBtnLoading(modalBtn, true, '<div class="spinner"></div><span>Membersihkan...</span>');
+                  const btn = $('#btn-cleanup-selfies'); btn.disabled = true;
                   AdminService.cleanupSelfies()
-                    .then(res => { btn.disabled = false; btn.innerHTML = ic('delete') + '<span>Bersihkan Foto Absensi Lama</span>'; Toast.show('success', res.deleted ? res.deleted + ' file selfie dihapus.' : 'Tidak ada foto lama untuk dihapus.'); })
-                    .catch(err => { btn.disabled = false; btn.innerHTML = ic('delete') + '<span>Bersihkan Foto Absensi Lama</span>'; Toast.show('error', err.message); });
+                    .then(res => { Modal.close(); Toast.show('success', res.deleted ? res.deleted + ' file selfie dihapus.' : 'Tidak ada foto lama untuk dihapus.'); })
+                    .catch(err => { Toast.show('error', err.message); restoreModal(); })
+                    .finally(() => { btn.disabled = false; });
                 }
               });
             };
@@ -8134,20 +8627,20 @@ var qrcode = function() {
                openBtn.disabled = true; openBtn.innerHTML = '<div class="spinner"></div><span>Membuka...</span>';
                Promise.all([PayrollService.components(), AdminService.getSettings()])
                  .then(([pcRes, s2]) => {
-                   openBtn.disabled = false; openBtn.innerHTML = ic('settings') + '<span>Buka Payroll Settings</span>';
+                    openBtn.disabled = false; openBtn.innerHTML = ic('settings') + '<span>Buka Pengaturan Penggajian</span>';
                    const comps = (pcRes && pcRes.components && pcRes.components.length) ? pcRes.components : [];
                    const defaults = (pcRes && pcRes.defaults && pcRes.defaults.length) ? pcRes.defaults : comps;
                    Modal.open({
-                     title: 'Payroll Settings', size: 'lg', bodyHtml: `
+                      title: 'Pengaturan Penggajian', size: 'lg', bodyHtml: `
                    <div class="field"><label>Komponen Payroll (JSON)</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Daftar komponen income/deduction. Setiap entri: <span class="mono">{type:'income'|'deduct', label:'...', key:'...', aliases:['...'], exportKey:'...'}</span>. Urutan menentukan tampilan PDF &amp; template. Tambah komponen baru di sini = template, PDF, import &amp; export otomatis ikut.</div><textarea id="ps-components" class="input mono" rows="12" style="font-family:var(--font-mono);">${escapeHtml(JSON.stringify(comps, null, 2))}</textarea></div>
                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:var(--sp-4);"><button class="btn btn-outline" id="btn-ps-default">${ic('undo')}<span>Gunakan Default</span></button><span class="text-2" style="font-size:12px;" id="ps-comp-status"></span></div>
-                   <div class="grid grid-2" style="gap:var(--sp-4);margin-bottom:var(--sp-4);"><div><div class="text-2" style="font-size:12px;font-weight:600;margin-bottom:var(--sp-2);">Income</div><ol id="ps-preview-income" class="text-2" style="font-size:12px;margin:0;padding-left:18px;line-height:1.8;"></ol></div><div><div class="text-2" style="font-size:12px;font-weight:600;margin-bottom:var(--sp-2);">Deduction</div><ol id="ps-preview-deduct" class="text-2" style="font-size:12px;margin:0;padding-left:18px;line-height:1.8;"></ol></div></div>
+                    <div class="grid grid-2" style="gap:var(--sp-4);margin-bottom:var(--sp-4);"><div><div class="text-2" style="font-size:13px;font-weight:600;margin-bottom:var(--sp-2);">Pendapatan</div><ol id="ps-preview-income" class="text-2" style="font-size:13px;margin:0;padding-left:18px;line-height:1.8;"></ol></div><div><div class="text-2" style="font-size:13px;font-weight:600;margin-bottom:var(--sp-2);">Potongan</div><ol id="ps-preview-deduct" class="text-2" style="font-size:13px;margin:0;padding-left:18px;line-height:1.8;"></ol></div></div>
                    <div class="field" style="border-top:1px solid var(--border);padding-top:var(--sp-4);"><label>Aset Slip Gaji</label><div class="grid grid-2" style="gap:var(--sp-2);"><div class="field"><label class="text-2">Logo (PDF)</label><input class="input" id="ps-logo" value="${s2.payslip_logo_file_id || ''}" placeholder="ID file Drive"></div><div class="field"><label class="text-2">Tanda Tangan (PNG/JPG)</label><input class="input" id="ps-signature" value="${s2.payslip_signature_file_id || ''}" placeholder="ID file Drive"></div><div class="field"><label class="text-2">Font Regular</label><input class="input" id="ps-font-regular" value="${s2.payslip_font_regular_file_id || ''}" placeholder="ID file Drive"></div><div class="field"><label class="text-2">Font Medium</label><input class="input" id="ps-font-medium" value="${s2.payslip_font_medium_file_id || ''}" placeholder="ID file Drive"></div><div class="field"><label class="text-2">Font SemiBold</label><input class="input" id="ps-font-semibold" value="${s2.payslip_font_semibold_file_id || ''}" placeholder="ID file Drive"></div><div class="field"><label class="text-2">Font Bold</label><input class="input" id="ps-font-bold" value="${s2.payslip_font_bold_file_id || ''}" placeholder="ID file Drive"></div></div></div>
                    <div class="field"><label>Upload Aset (Logo/Signature/Font)</label><div class="grid grid-2" style="gap:var(--sp-2);"><input class="input" type="file" accept="image/*" id="ps-inp-logo"><input class="input" type="file" accept="image/*" id="ps-inp-signature"><input class="input" type="file" accept=".ttf,.woff,.woff2" id="ps-inp-font-regular"><input class="input" type="file" accept=".ttf,.woff,.woff2" id="ps-inp-font-medium"><input class="input" type="file" accept=".ttf,.woff,.woff2" id="ps-inp-font-semibold"><input class="input" type="file" accept=".ttf,.woff,.woff2" id="ps-inp-font-bold"></div><button class="btn btn-outline" id="btn-ps-upload-assets" style="margin-top:var(--sp-2);">${ic('save')}<span>Upload ke Drive</span></button></div>
                    <div class="grid grid-2" style="gap:var(--sp-2);"><div class="field"><label class="text-2">Penandatangan</label><input class="input" id="ps-penandatangan" value="${escapeHtml(s2.payslip_penandatangan || '')}"></div><div class="field"><label class="text-2">Perusahaan</label><input class="input" id="ps-perusahaan" value="${escapeHtml(s2.payslip_perusahaan || 'Feast Uluwatu')}"></div><div class="field"><label class="text-2">Lokasi</label><input class="input" id="ps-lokasi" value="${escapeHtml(s2.payslip_lokasi || 'Badung')}"></div></div>`,
                      actions: [
                        { label: 'Batal', cls: 'btn-outline' },
-                       { label: 'Simpan Payroll Settings', cls: 'btn-primary', close: false, onClick: () => savePayrollSettingsModal_() }
+                        { label: 'Simpan Pengaturan Penggajian', cls: 'btn-primary', close: false, onClick: () => savePayrollSettingsModal_() }
                      ]
                    });
                    const preview = () => {
@@ -8187,11 +8680,11 @@ var qrcode = function() {
                      });
                      if (!tasks.length) { Toast.show('error', 'Pilih minimal satu file (logo, tanda tangan, atau font).'); return; }
                      const btn = $('#btn-ps-upload-assets'); btn.disabled = true; btn.innerHTML = '<div class="spinner"></div><span>Upload...';
-                     Promise.all(tasks).then(() => { btn.disabled = false; btn.innerHTML = ic('save') + '<span>Upload ke Drive</span>'; Toast.show('success', 'Aset berhasil di-upload. Klik "Simpan Payroll Settings".'); })
+                      Promise.all(tasks).then(() => { btn.disabled = false; btn.innerHTML = ic('save') + '<span>Unggah ke Drive</span>'; Toast.show('success', 'Aset berhasil diunggah. Klik "Simpan Pengaturan Penggajian".'); })
                        .catch(err => { btn.disabled = false; btn.innerHTML = ic('save') + '<span>Upload ke Drive</span>'; Toast.show('error', err.message); });
                    };
                  })
-                 .catch(err => { openBtn.disabled = false; openBtn.innerHTML = ic('settings') + '<span>Buka Payroll Settings</span>'; Toast.show('error', err.message); });
+                  .catch(err => { openBtn.disabled = false; openBtn.innerHTML = ic('settings') + '<span>Buka Pengaturan Penggajian</span>'; Toast.show('error', err.message); });
              };
              function savePayrollSettingsModal_() {
                let comps;
@@ -8203,7 +8696,7 @@ var qrcode = function() {
                const saveBtn = $$('#modal-foot button').pop();
                if (!saveBtn) return;
                saveBtn.disabled = true; saveBtn.innerHTML = '<div class="spinner"></div><span>Menyimpan...</span>';
-               AdminService.updateSettings({
+                AdminService.updateSettings({
                  payroll_components: JSON.stringify(comps),
                  payslip_logo_file_id: $('#ps-logo').value.trim(),
                  payslip_signature_file_id: $('#ps-signature').value.trim(),
@@ -8215,8 +8708,8 @@ var qrcode = function() {
                  payslip_perusahaan: $('#ps-perusahaan').value.trim(),
                  payslip_lokasi: $('#ps-lokasi').value.trim()
                })
-                 .then(() => { Toast.show('success', 'Payroll settings disimpan. Template & PDF mengikuti daftar komponen.'); Modal.close(); })
-                 .catch(err => { saveBtn.disabled = false; saveBtn.innerHTML = '<span>Simpan Payroll Settings</span>'; Toast.show('error', err.message); });
+                  .then(() => { Toast.show('success', 'Pengaturan penggajian disimpan. Template dan PDF mengikuti daftar komponen.'); Modal.close(); })
+                  .catch(err => { saveBtn.disabled = false; saveBtn.innerHTML = '<span>Simpan Pengaturan Penggajian</span>'; Toast.show('error', err.message); });
              }
              $('#btn-recalc-status').onclick = () => {
               const from = $('#st-recalc-from').value, to = $('#st-recalc-to').value;
@@ -8372,16 +8865,16 @@ var qrcode = function() {
        ========================================================= */
     function renderAuditLog(main) {
       main.innerHTML = `
-    <div class="page-head"><div><h1>Audit Log</h1><div class="sub">Log aktivitas sistem &middot; read-only</div></div></div>
+    <div class="page-head"><div><h1>Log Audit</h1><div class="sub">Riwayat aktivitas sistem &middot; hanya baca</div></div></div>
     <div class="card"><div id="audit-table"></div></div>`;
       let allData = [];
       const dt = DataTable($('#audit-table'), {
         columns: [
           { key: 'timestamp', label: 'Waktu', sortable: true, render: r => `<span class="mono">${fmtDateTime(r.timestamp)}</span>` },
-          { key: 'actor', label: 'Actor', sortable: true },
-          { key: 'role', label: 'Role', render: r => `<span class="badge badge-neutral">${ROLE_LABEL[r.role]}</span>` },
-          { key: 'action', label: 'Action', render: r => `<span class="mono" style="font-size:11.5px;">${r.action}</span>` },
-          { key: 'target', label: 'Target' },
+          { key: 'actor', label: 'Pelaku', sortable: true },
+          { key: 'role', label: 'Peran', render: r => `<span class="badge badge-neutral">${ROLE_LABEL[r.role]}</span>` },
+          { key: 'action', label: 'Tindakan', render: r => `<span class="mono" style="font-size:12px;">${r.action}</span>` },
+          { key: 'target', label: 'Objek' },
           { key: '_actions', label: '', render: r => `<button class="btn btn-ghost btn-icon" data-detail="${r.id}">${ic('search')}</button>` }
         ], data: [], loading: true, searchKeys: ['actor', 'action', 'target'],
         afterRender() {
@@ -8399,6 +8892,7 @@ var qrcode = function() {
       AuditService.list().then(d => { allData = d; dt.setData(d); }).catch(err => Toast.show('error', err.message));
     }
   </script>
+
   <script>
     'use strict';
     /* =========================================================
@@ -8859,26 +9353,26 @@ var qrcode = function() {
        ROUTER
        ========================================================= */
     const ROUTES = {
-      dashboard: { label: 'Dashboard', icon: 'dashboard', render: renderDashboard },
+      dashboard: { label: 'Beranda', mobileLabel: 'Beranda', icon: 'dashboard', render: renderDashboard },
       announcement: { label: 'Pengumuman', icon: 'announcement', render: renderAnnouncements },
-      attendance: { label: 'Attendance', icon: 'attendance', render: renderAttendance },
-      employees: { label: 'Employee Directory', icon: 'employee', render: renderEmployees },
-      roster: { label: 'Shift Roster', icon: 'roster', render: renderRoster },
-      requests: { label: 'Requests', icon: 'requests', render: renderRequests },
-      approvals: { label: 'Approval Center', icon: 'approval', render: renderApprovals },
-      payroll: { label: 'Payroll', icon: 'payroll', render: renderPayroll },
-      reports: { label: 'Reports', icon: 'report', render: renderReports },
-      analytics: { label: 'Analytics', icon: 'chart', render: renderAnalytics },
-      administration: { label: 'Administration', icon: 'admin', render: renderAdministration },
-      'audit-log': { label: 'Audit Log', icon: 'audit', render: renderAuditLog },
+      attendance: { label: 'Kehadiran', mobileLabel: 'Absensi', icon: 'attendance', render: renderAttendance },
+      employees: { label: 'Daftar Karyawan', mobileLabel: 'Karyawan', icon: 'employee', render: renderEmployees },
+      roster: { label: 'Jadwal Shift', mobileLabel: 'Jadwal', icon: 'roster', render: renderRoster },
+      requests: { label: 'Pengajuan', mobileLabel: 'Pengajuan', icon: 'requests', render: renderRequests },
+      approvals: { label: 'Persetujuan', icon: 'approval', render: renderApprovals },
+      payroll: { label: 'Penggajian', icon: 'payroll', render: renderPayroll },
+      reports: { label: 'Laporan', icon: 'report', render: renderReports },
+      analytics: { label: 'Analitik', icon: 'chart', render: renderAnalytics },
+      administration: { label: 'Administrasi', icon: 'admin', render: renderAdministration },
+      'audit-log': { label: 'Log Audit', icon: 'audit', render: renderAuditLog },
     };
     const BOTTOM_NAV_ITEMS = ['dashboard', 'roster', 'attendance', 'requests', 'employees'];
     const NAV_GROUPS = [
-      { label: 'Overview', items: ['dashboard', 'announcement'] },
-      { label: 'Operations', items: ['attendance', 'roster', 'requests', 'approvals'] },
-      { label: 'People & Pay', items: ['employees', 'payroll'] },
-      { label: 'Insights', items: ['reports', 'analytics'] },
-      { label: 'System', items: ['administration', 'audit-log'] },
+      { label: 'Ringkasan', items: ['dashboard', 'announcement'] },
+      { label: 'Operasional', items: ['attendance', 'roster', 'requests', 'approvals'] },
+      { label: 'Karyawan & Penggajian', items: ['employees', 'payroll'] },
+      { label: 'Analisis', items: ['reports', 'analytics'] },
+      { label: 'Sistem', items: ['administration', 'audit-log'] },
     ];
 
     function navigate(route) {
@@ -8891,13 +9385,16 @@ var qrcode = function() {
       renderBreadcrumb();
       const main = $('#app-main');
       main.innerHTML = '<div class="section-loader"><div class="spinner"></div></div>';
-      requestAnimationFrame(() => {
-        try {
-          ROUTES[route].render(main);
-        } catch (err) {
-          main.innerHTML = `<div class="dt-empty">${ic('warning')}<div>Terjadi kesalahan saat memuat halaman.</div></div>`;
-          Toast.show('error', err && err.message ? err.message : 'Terjadi kesalahan sistem.');
-        }
+      return new Promise(resolve => {
+        requestAnimationFrame(() => {
+          try {
+            resolve(ROUTES[route].render(main));
+          } catch (err) {
+            main.innerHTML = `<div class="dt-empty">${ic('warning')}<div>Terjadi kesalahan saat memuat halaman.</div></div>`;
+            Toast.show('error', err && err.message ? err.message : 'Terjadi kesalahan sistem.');
+            resolve();
+          }
+        });
       });
       if (window.innerWidth <= 1023) $('#app-sidebar').classList.remove('open');
     }
@@ -8919,7 +9416,7 @@ var qrcode = function() {
           let badge = null;
           if (key === 'approvals') badge = PENDING_COUNT || null;
           else if (key === 'announcement') badge = ANNOUNCEMENT_UNREAD || null;
-          return `<div class="nav-item ${AppState.route === key ? 'active' : ''}" data-route="${key}">${ic(r.icon)}<span>${r.label}</span>${badge ? `<span class="badge-count">${badge}</span>` : ''}</div>`;
+          return `<button type="button" class="nav-item ${AppState.route === key ? 'active' : ''}" data-route="${key}" aria-current="${AppState.route === key ? 'page' : 'false'}">${ic(r.icon)}<span>${r.label}</span>${badge ? `<span class="badge-count">${badge}</span>` : ''}</button>`;
         }).join('');
       }).join('');
       $$('.nav-item', sidebar).forEach(el => el.onclick = () => navigate(el.dataset.route));
@@ -8928,17 +9425,92 @@ var qrcode = function() {
       const nav = $('#bottom-nav');
       nav.innerHTML = BOTTOM_NAV_ITEMS.filter(k => AppState.permissions.includes(k)).map(key => {
         const r = ROUTES[key];
-        return `<div class="bn-item ${AppState.route === key ? 'active' : ''}" data-route="${key}">${ic(r.icon)}<span>${r.label.split(' ')[0]}</span></div>`;
+        return `<button type="button" class="bn-item ${AppState.route === key ? 'active' : ''}" data-route="${key}" aria-label="${r.label}" aria-current="${AppState.route === key ? 'page' : 'false'}">${ic(r.icon)}<span>${r.mobileLabel || r.label}</span></button>`;
       }).join('');
       $$('.bn-item', nav).forEach(el => el.onclick = () => navigate(el.dataset.route));
     }
   </script>
+
   <script>
     'use strict';
 
     /* =========================================================
        AUTH FLOW
        ========================================================= */
+    /* Wait for core dashboard data and a paint opportunity, with bounds for
+       a stalled dashboard RPC or throttled animation frames. */
+    function scheduleAfterDashboardPaint_(dashboardReady, callback) {
+      let readinessHandled = false;
+      let started = false;
+      let paintFallback;
+      function afterDashboardSettles() {
+        if (readinessHandled) return;
+        readinessHandled = true;
+        clearTimeout(readinessTimeout);
+        const start = () => {
+          if (started) return;
+          started = true;
+          if (paintFallback) clearTimeout(paintFallback);
+          callback();
+        };
+        if (typeof window.requestAnimationFrame === 'function') {
+          /* navigate() renders in one frame; the next frame follows its paint. */
+          window.requestAnimationFrame(() => window.requestAnimationFrame(start));
+          paintFallback = setTimeout(start, 500);
+        } else {
+          paintFallback = setTimeout(start, 0);
+        }
+      }
+      const readinessTimeout = setTimeout(afterDashboardSettles, 4000);
+      Promise.resolve(dashboardReady).then(afterDashboardSettles, afterDashboardSettles);
+    }
+
+    let sessionRestoreEpoch_ = 0;
+    function startAuthenticatedSession_(session, welcome, optimistic) {
+        const profile = {
+          username: session.username,
+          fullName: session.fullName || session.username || 'Pengguna',
+          role: session.role || 'Employee',
+          department: session.department || '-',
+          employeeId: session.employeeId || ''
+        };
+        if (typeof google !== 'undefined' && google.script && google.script.run) GAS_TOKEN = session.token;
+        AppState.setUser(profile);
+        AppState.permissions = optimistic ? ['dashboard'] : (ROLE_PERMISSIONS[profile.role] || ['dashboard']);
+        PENDING_COUNT = 0;
+        $('#login-screen').style.display = 'none';
+        $('#app-shell').classList.add('show');
+        $('#user-name').textContent = profile.fullName;
+        $('#user-role').textContent = ROLE_LABEL[profile.role] || profile.role;
+        $('#user-avatar').textContent = initials(profile.fullName);
+        if (optimistic) {
+          AppState.route = 'dashboard';
+          renderSidebar(); renderBottomNav(); renderBreadcrumb();
+          $('#app-main').innerHTML = '<div class="page-head"><div><h1>Selamat datang, ' +
+            escapeHtml(profile.fullName.split(' ')[0]) + '</h1><div class="sub">Memverifikasi sesi…</div></div></div>';
+          return;
+        }
+        setTimeout(() => {
+          AuthService.getProfilePhoto().then(r => {
+            if (r.photo) { $('#user-avatar').innerHTML = '<img src="' + r.photo + '" style="width:100%;height:100%;border-radius:inherit;object-fit:cover;">'; }
+          }).catch(() => {});
+        }, 400);
+        if (welcome) Toast.show('success', 'Selamat datang, ' + profile.fullName.split(' ')[0] + '!');
+        cacheBust();
+        if (session.dashboard) DashboardService.prime(session.dashboard);
+        loadPersistedCache_();
+        updateNotifDot();
+        const dashboardReady = navigate('dashboard');
+        scheduleAfterDashboardPaint_(dashboardReady, () => {
+          refreshAnnouncementBadge();
+          const schedule = window.requestIdleCallback || function(cb) { return setTimeout(cb, 800); };
+          schedule(() => {
+            prefetchCoreData_();
+            PushCtrl.resync().catch(() => {});
+          });
+        });
+    }
+
     $('#login-form').addEventListener('submit', function (e) {
       e.preventDefault();
       const uEl = $('#f-username'), pEl = $('#f-password');
@@ -8947,43 +9519,11 @@ var qrcode = function() {
       $('#err-auth').style.display = 'none';
       if (!uOk || !pOk) return;
       const btn = $('#btn-login'); btn.disabled = true; btn.innerHTML = '<div class="spinner"></div><span class="btn-label">Memverifikasi...</span>';
+      sessionRestoreEpoch_++;
       AuthService.login(uEl.value, pEl.value).then(session => {
-        const profile = {
-          token: session.token,
-          username: session.username,
-          fullName: session.fullName || session.username || 'Pengguna',
-          role: session.role || 'Employee',
-          department: session.department || '-',
-          employeeId: session.employeeId || ''
-        };
-        GAS_TOKEN = profile.token;
-        AppState.token = profile.token;
-        AppState.setUser(profile);
-        AppState.permissions = ROLE_PERMISSIONS[profile.role] || ['dashboard'];
-        PENDING_COUNT = 0;
-        $('#login-screen').style.display = 'none';
-        $('#app-shell').classList.add('show');
-        $('#user-name').textContent = profile.fullName;
-        $('#user-role').textContent = ROLE_LABEL[profile.role] || profile.role;
-        $('#user-avatar').textContent = initials(profile.fullName);
-        setTimeout(() => {
-          AuthService.getProfilePhoto().then(r => {
-            if (r.photo) { $('#user-avatar').innerHTML = '<img src="' + r.photo + '" style="width:100%;height:100%;border-radius:inherit;object-fit:cover;">'; }
-          }).catch(() => {});
-        }, 400);
-        Toast.show('success', 'Selamat datang, ' + profile.fullName.split(' ')[0] + '!');
-        cacheBust();
-        loadPersistedCache_();
-      }).then(() => {
-        updateNotifDot();
-        navigate('dashboard');
-        refreshAnnouncementBadge();
-        const schedule = window.requestIdleCallback || function(cb) { return setTimeout(cb, 800); };
-        schedule(() => {
-          prefetchCoreData_();
-          refreshAnnouncementBadge();
-          PushCtrl.resync().catch(() => {});
-        });
+        pEl.value = '';
+        if (!(typeof google !== 'undefined' && google.script && google.script.run)) saveOptimisticProfile_(session);
+        startAuthenticatedSession_(session, true);
       }).catch(err => {
         const msg = (err && err.message) ? err.message : 'Terjadi kesalahan sistem.';
         $('#err-auth').textContent = msg; $('#err-auth').style.display = 'block';
@@ -8991,6 +9531,44 @@ var qrcode = function() {
       }).finally(() => { btn.disabled = false; btn.innerHTML = '<span class="btn-label">Masuk</span>'; });
     });
 
+    if (!(typeof google !== 'undefined' && google.script && google.script.run)) {
+      $('#login-screen').style.display = 'none';
+      const csrfCookies = document.cookie.split(';').map(p => p.trim()).filter(p => p.startsWith('feast_csrf='));
+      const csrf = csrfCookies.length === 1 ? csrfCookies[0] : '';
+      const snapshot = csrf && csrf.slice('feast_csrf='.length) ? readOptimisticProfile_() : null;
+      if (!snapshot) clearOptimisticProfile_();
+      const epoch = sessionRestoreEpoch_;
+      if (snapshot) startAuthenticatedSession_(snapshot, false, true);
+      fetch('/api/auth/me', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf ? csrf.slice('feast_csrf='.length) : '' }
+      })
+        .then(res => {
+          if (res.status === 401) return { ok: false, expired: true };
+          if (!res.ok) throw new Error('session unavailable');
+          return res.json();
+        })
+        .then(data => {
+          if (epoch !== sessionRestoreEpoch_) return;
+          if (data && (data.expired || (data.ok === false && isSessionExpiredMessage_(data.error)))) {
+            if (snapshot) forceReLogin_('Sesi berakhir, silakan login kembali.');
+            else { clearOptimisticProfile_(); clearSensitivePersistedCache_(); $('#login-screen').style.display = 'flex'; }
+            return;
+          }
+          if (!data || !data.ok || !data.result) throw new Error('no session');
+          if (snapshot && snapshot.username !== data.result.username) clearPersistedCacheForCurrentUser_();
+          saveOptimisticProfile_(data.result);
+          startAuthenticatedSession_(data.result, false);
+        })
+        .catch(() => {
+          if (epoch !== sessionRestoreEpoch_) return;
+          if (snapshot) {
+            $('#app-main').innerHTML = '<div class="page-head"><div><h1>Belum dapat memverifikasi sesi</h1><div class="sub">Periksa koneksi dan muat ulang halaman.</div></div></div>';
+          } else $('#login-screen').style.display = 'flex';
+        });
+    } else {
+      $('#login-screen').style.display = 'flex';
+    }
     document.addEventListener('click', (e) => {
       const toggle = e.target.closest('.pw-toggle');
       if (!toggle) return;
@@ -8999,7 +9577,7 @@ var qrcode = function() {
       const showing = pEl.type === 'text';
       pEl.type = showing ? 'password' : 'text';
       toggle.classList.toggle('showing', !showing);
-      const label = showing ? 'Lihat password' : 'Sembunyikan password';
+      const label = showing ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi';
       toggle.setAttribute('aria-label', label);
       toggle.setAttribute('title', label);
       pEl.focus();
@@ -9032,11 +9610,11 @@ var qrcode = function() {
       <div><div style="font-weight:700;">${AppState.user.fullName}</div><div class="text-2" style="font-size:12px;">${ROLE_LABEL[AppState.user.role]} &middot; ${AppState.user.department}</div></div>
     </div>
     <input type="file" id="pf-file-input" accept="image/*" style="display:none;">
-    <div class="field"><label>Username</label><div style="display:flex;align-items:center;gap:8px;"><span class="mono" style="font-weight:600;" id="pf-username-display">${AppState.user.username}</span><button class="btn btn-ghost btn-sm" id="pf-btn-change-username">Ganti</button></div></div>
+    <div class="field"><label>Nama pengguna</label><div style="display:flex;align-items:center;gap:8px;"><span class="mono" style="font-weight:600;" id="pf-username-display">${AppState.user.username}</span><button class="btn btn-ghost btn-sm" id="pf-btn-change-username">Ganti</button></div></div>
     ${AppState.user.role === 'Employee' ? `<div class="field"><label>Sisa Cuti ${new Date().getFullYear()}</label><div style="font-weight:600;" id="profile-leave">…</div></div>` : ''}
     ${PushUi.html()}`,
         actions: [
-          { label: 'Ganti Password', cls: 'btn-outline', close: false, onClick: () => { Modal.close(); openChangePasswordModal(); } },
+          { label: 'Ganti Kata Sandi', cls: 'btn-outline', close: false, onClick: () => { Modal.close(); openChangePasswordModal(); } },
           { label: 'Keluar', cls: 'btn-danger', onClick: doLogout }
         ]
       });
@@ -9069,22 +9647,22 @@ var qrcode = function() {
       if (btnChangeUsername) {
         btnChangeUsername.addEventListener('click', () => {
           Modal.open({
-            title: 'Ganti Username', size: 'sm', bodyHtml: `
-        <div class="field"><label>Username Baru <span class="req">*</span></label><input class="input" id="pf-new-username" value="${AppState.user.username}" placeholder="3-40 karakter, huruf kecil, angka, titik, strip"><div class="field-err" id="pf-new-username-err"></div></div>
+            title: 'Ganti Nama Pengguna', size: 'sm', bodyHtml: `
+        <div class="field"><label>Nama Pengguna Baru <span class="req">*</span></label><input class="input" id="pf-new-username" value="${AppState.user.username}" placeholder="3–40 karakter: huruf kecil, angka, titik, atau strip"><div class="field-err" id="pf-new-username-err"></div></div>
         <div class="text-2" style="font-size:12px;">Setelah diganti, gunakan username baru untuk login.</div>`,
             actions: [{ label: 'Batal', cls: 'btn-outline' }, {
               label: 'Simpan', cls: 'btn-primary', close: false, onClick: (btn) => {
                 const inp = $('#pf-new-username');
                 const errEl = $('#pf-new-username-err');
                 const val = inp.value.trim();
-                if (!val) { inp.classList.add('err'); errEl.textContent = 'Username wajib diisi.'; errEl.classList.add('show'); return; }
+                if (!val) { inp.classList.add('err'); errEl.textContent = 'Nama pengguna wajib diisi.'; errEl.classList.add('show'); return; }
                 if (!/^[a-z0-9._-]{3,40}$/.test(val)) { inp.classList.add('err'); errEl.textContent = 'Format tidak valid.'; errEl.classList.add('show'); return; }
                 const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Menyimpan...</span>');
                 AuthService.changeUsername(val).then(res => {
                   AppState.user.username = res.username;
                   const disp = $('#pf-username-display');
                   if (disp) disp.textContent = res.username;
-                  Toast.show('success', 'Username berhasil diganti.');
+                  Toast.show('success', 'Nama pengguna berhasil diganti.');
                   Modal.close();
                 }).catch(err => { inp.classList.add('err'); errEl.textContent = err.message; errEl.classList.add('show'); restore(); });
               }
@@ -9155,7 +9733,7 @@ var qrcode = function() {
     });
 
     function pwToggleHtml() {
-      return '<button type="button" class="pw-toggle" aria-label="Lihat password" title="Lihat password" tabindex="-1">' +
+      return '<button type="button" class="pw-toggle" aria-label="Tampilkan kata sandi" title="Tampilkan kata sandi">' +
         '<svg class="icon eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>' +
         '<svg class="icon eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>' +
         '</button>';
@@ -9163,11 +9741,11 @@ var qrcode = function() {
 
     function openChangePasswordModal() {
       Modal.open({
-        title: 'Ganti Password', size: 'sm', bodyHtml: `
+        title: 'Ganti Kata Sandi', size: 'sm', bodyHtml: `
     <form autocomplete="off">
-      <div class="field"><label>Password Saat Ini <span class="req">*</span></label><div class="input-icon-wrap pw no-licon"><input class="input" type="password" id="cp-current" placeholder="••••••••" autocomplete="current-password">${pwToggleHtml()}</div><div class="field-err" id="cp-current-err">Password saat ini wajib diisi.</div></div>
-      <div class="field"><label>Password Baru <span class="req">*</span></label><div class="input-icon-wrap pw no-licon"><input class="input" type="password" id="cp-new" placeholder="Minimal 6 karakter" autocomplete="new-password">${pwToggleHtml()}</div><div class="pw-hint" id="cp-new-hint">Minimal 6 karakter ya, biar lebih aman.</div><div class="field-err" id="cp-new-err">Password baru minimal 6 karakter.</div></div>
-      <div class="field"><label>Konfirmasi Password Baru <span class="req">*</span></label><div class="input-icon-wrap pw no-licon"><input class="input" type="password" id="cp-confirm" placeholder="Ulangi password baru" autocomplete="new-password">${pwToggleHtml()}</div><div class="pw-hint" id="cp-confirm-hint">Ulangi password barunya di sini ya.</div><div class="field-err" id="cp-confirm-err">Konfirmasi harus sama dengan password baru.</div></div>
+      <div class="field"><label>Kata Sandi Saat Ini <span class="req">*</span></label><div class="input-icon-wrap pw no-licon"><input class="input" type="password" id="cp-current" placeholder="••••••••" autocomplete="current-password">${pwToggleHtml()}</div><div class="field-err" id="cp-current-err">Kata sandi saat ini wajib diisi.</div></div>
+      <div class="field"><label>Kata Sandi Baru <span class="req">*</span></label><div class="input-icon-wrap pw no-licon"><input class="input" type="password" id="cp-new" placeholder="Minimal 6 karakter" autocomplete="new-password">${pwToggleHtml()}</div><div class="pw-hint" id="cp-new-hint">Minimal 6 karakter agar lebih aman.</div><div class="field-err" id="cp-new-err">Kata sandi baru minimal 6 karakter.</div></div>
+      <div class="field"><label>Konfirmasi Kata Sandi Baru <span class="req">*</span></label><div class="input-icon-wrap pw no-licon"><input class="input" type="password" id="cp-confirm" placeholder="Ulangi kata sandi baru" autocomplete="new-password">${pwToggleHtml()}</div><div class="pw-hint" id="cp-confirm-hint">Ulangi kata sandi baru di sini.</div><div class="field-err" id="cp-confirm-err">Konfirmasi harus sama dengan kata sandi baru.</div></div>
     </form>`,
         actions: [{ label: 'Batal', cls: 'btn-outline' }, {
           label: 'Simpan', cls: 'btn-primary', close: false, onClick: (btn) => save(btn)
@@ -9176,8 +9754,8 @@ var qrcode = function() {
       function save(btn) {
         const cur = $('#cp-current'), nw = $('#cp-new'), cf = $('#cp-confirm');
         const okCur = validateField(cur, $('#cp-current-err'), [RULE_REQUIRED]);
-        const okNew = validateField(nw, $('#cp-new-err'), [{ test: v => v.length >= 6, msg: 'Password baru minimal 6 karakter.' }]);
-        const okCf = validateField(cf, $('#cp-confirm-err'), [{ test: v => v === nw.value, msg: 'Konfirmasi harus sama dengan password baru.' }]);
+        const okNew = validateField(nw, $('#cp-new-err'), [{ test: v => v.length >= 6, msg: 'Kata sandi baru minimal 6 karakter.' }]);
+        const okCf = validateField(cf, $('#cp-confirm-err'), [{ test: v => v === nw.value, msg: 'Konfirmasi harus sama dengan kata sandi baru.' }]);
         if (!okCur || !okNew || !okCf) return;
         const b = btn || $('#modal-foot .btn-primary');
         const restore = setBtnLoading(b, true, '<div class="spinner"></div><span>Menyimpan...</span>');
@@ -9194,7 +9772,7 @@ var qrcode = function() {
       });
       function updateCfHint() {
         const nwV = $('#cp-new').value, cfV = $('#cp-confirm').value;
-        if (!cfV) { cfHint.textContent = 'Ulangi password barunya di sini ya.'; cfHint.classList.remove('ok', 'bad'); return; }
+        if (!cfV) { cfHint.textContent = 'Ulangi kata sandi baru di sini.'; cfHint.classList.remove('ok', 'bad'); return; }
         const same = cfV === nwV;
         cfHint.textContent = same ? 'Sama, sip \u2713' : 'Belum sama nih, cek lagi ya.';
         cfHint.classList.toggle('ok', same);
@@ -9204,8 +9782,12 @@ var qrcode = function() {
       $('#modal-box form').addEventListener('submit', e => { e.preventDefault(); save($('#modal-foot .btn-primary')); });
     }
     function doLogout() {
-      resetToLoginScreen_();
-      Toast.show('info', 'Anda telah keluar.');
+      sessionRestoreEpoch_++;
+      clearOptimisticProfile_();
+      return AuthService.logout().then(() => {
+        resetToLoginScreen_();
+        Toast.show('info', 'Anda telah keluar.');
+      }).catch(err => { Toast.show('error', (err && err.message) || 'Logout gagal.'); });
     }
 
 

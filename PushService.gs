@@ -11,6 +11,8 @@
  *  =========================================================== */
 
 var PUSH_OFF_SHIFT_CODES = ['OFF', 'EXOFF', 'DC', 'AL', 'UPL', 'PH'];
+var PUSH_REMINDER_TRIGGER_VERSION_KEY_ = 'push_reminder_trigger_version';
+var PUSH_REMINDER_TRIGGER_VERSION_ = '5m-v1';
 
 function pushSetting_(key) {
   var row = cachedGetAll_(SHEET.SETTINGS).filter(function (r) { return r.Key === key; })[0];
@@ -294,13 +296,27 @@ function notify_(subs, title, body, route, options) {
       timeoutSeconds: 50
     });
     var resBody = res.getContentText();
+    var parsed = null;
     try {
-      var parsed = JSON.parse(resBody);
+      parsed = JSON.parse(resBody);
       (parsed.expired || []).forEach(function (ep) {
         if (ep) removePushSubByEndpoint_(String(ep));
       });
     } catch (e) { /* non-JSON worker response â€” ignore */ }
-    return { ok: res.getResponseCode() === 200, code: res.getResponseCode(), body: resBody.substring(0, 500) };
+    var code = res.getResponseCode();
+    var hasCounts = parsed && parsed.sent !== undefined && !isNaN(Number(parsed.sent));
+    var sent = hasCounts ? Number(parsed.sent) : undefined;
+    var total = parsed && parsed.total !== undefined && !isNaN(Number(parsed.total))
+      ? Number(parsed.total) : subs.length;
+    var ok = code === 200 && (!hasCounts || sent > 0);
+    var reason = '';
+    if (!ok) {
+      reason = parsed && (parsed.error || parsed.reason)
+        ? String(parsed.error || parsed.reason)
+        : (hasCounts ? 'Tidak ada perangkat yang menerima push (' + sent + '/' + total + ').' : 'HTTP ' + code);
+    }
+    // Keep delivery counts, not the raw response (which may contain expired endpoints).
+    return { ok: ok, code: code, sent: sent, total: total, reason: reason };
   } catch (err) {
     return { ok: false, error: err && err.message ? err.message : 'push failed' };
   }
@@ -401,8 +417,6 @@ function sendCheckOutRemindersAt_(now) {
   var plan = planCheckOutReminders_(now, advanceMin);
   var due = plan.due || [];
 
-  if (due.length) kvPutJson_('push_rem_out_done', plan.sentMap, 3600);
-
   var sent = 0;
   due.forEach(function (d) {
     var msg = d.kind === 'before'
@@ -415,7 +429,13 @@ function sendCheckOutRemindersAt_(now) {
       'attendance',
       { tag: 'remindout-' + plan.todayKey + '-' + d.id + '-' + d.kind, icon: './icons/icon-192.png' }
     );
-    if (res && res.ok) sent++;
+    if (res && res.ok) {
+      sent++;
+      if (plan.sentMap.ids.indexOf(d.key) === -1) {
+        plan.sentMap.ids.push(d.key);
+        kvPutJson_('push_rem_out_done', plan.sentMap, 3600);
+      }
+    }
   });
   return { ok: sent > 0, due: due.length, sent: sent };
 }
@@ -434,8 +454,11 @@ function planCheckOutReminders_(now, advanceMin) {
 
   var yesterday = new Date(now.getTime() - 86400000);
   var yestKey = fmtDateOnly(yesterday);
-  var colsToday = findDateColumns_([now]);
-  var colsYest = findDateColumns_([yesterday]);
+  var columns = findDateColumns_([now, yesterday]);
+  var missingDates = [];
+  if (!columns[todayKey]) missingDates.push(now);
+  if (!columns[yestKey]) missingDates.push(yesterday);
+  var archivedShifts = missingDates.length ? archivedRosterShifts_(missingDates) : {};
   var rows = cachedEmployeeRows_();
   var allEmps = cachedGetAll_(SHEET.EMPLOYEES).filter(function (e) { return e.Active; });
   var empById = {};
@@ -448,8 +471,12 @@ function planCheckOutReminders_(now, advanceMin) {
   function pushDue(empId, name, shiftName, endTime, kind) {
     var key = 'co:' + todayKey + ':' + empId + ':' + kind;
     if (sentMap.ids.indexOf(key) !== -1) return;
-    sentMap.ids.push(key);
-    due.push({ id: empId, name: name, shiftName: shiftName, end: endTime, kind: kind });
+    due.push({ key: key, id: empId, name: name, shiftName: shiftName, end: endTime, kind: kind });
+  }
+  function shiftCodeFor(row, dateKey) {
+    var col = columns[dateKey];
+    if (col) return row.cells[col - 1] || '';
+    return (archivedShifts[dateKey] && archivedShifts[dateKey][String(row.employeeId)]) || '';
   }
 
   rows.forEach(function (r) {
@@ -462,8 +489,7 @@ function planCheckOutReminders_(now, advanceMin) {
        ends on the NEXT calendar day, so its BEFORE window is evaluated here against
        endAbs = end + 1440 (e.g. E1 ends 00:00 -> remind 23:45-23:59 tonight), while its
        AFTER window is handled by Pass 2 tomorrow. Only remind after check-in. */
-    var codeToday = (colsToday[todayKey] && r.cells[colsToday[todayKey] - 1])
-      ? String(r.cells[colsToday[todayKey] - 1]).trim().toUpperCase() : '';
+    var codeToday = String(shiftCodeFor(r, todayKey)).trim().toUpperCase();
     if (codeToday && !isOffShiftCode_(codeToday)) {
       var shift = shiftByCode_(codeToday);
       if (shift && shift.EndTime && shift.StartTime && stateToday.in[empId] && !stateToday.out[empId]) {
@@ -476,8 +502,7 @@ function planCheckOutReminders_(now, advanceMin) {
     }
 
     /* Pass 2 â€” shift kemarin yang overnight (end < start), berakhir dini hari ini. */
-    var codeYest = (colsYest[yestKey] && r.cells[colsYest[yestKey] - 1])
-      ? String(r.cells[colsYest[yestKey] - 1]).trim().toUpperCase() : '';
+    var codeYest = String(shiftCodeFor(r, yestKey)).trim().toUpperCase();
     if (codeYest && !isOffShiftCode_(codeYest)) {
       var shiftY = shiftByCode_(codeYest);
       if (shiftY && shiftY.EndTime && shiftY.StartTime && stateYest.in[empId] && !stateYest.out[empId]) {
@@ -496,8 +521,8 @@ function planCheckOutReminders_(now, advanceMin) {
 
 
 /** Send "it's time to check in" pushes for shift starts within the advance window.
- *  Skips off-shift codes and anyone already checked in; a per-(date,employee) cache
- *  marker prevents duplicate sends within the window. */
+ *  Skips off-shift codes and anyone already checked in. The sent marker is written
+ *  only after the push service accepts at least one delivery, allowing retries. */
 function sendCheckInReminders_() {
   selfHealWarmupTrigger_();
   if (!pushEnabled_()) return { ok: false, reason: 'push disabled' };
@@ -513,6 +538,7 @@ function sendCheckInReminders_() {
   if (sentMap.day !== todayKey) { sentMap = { day: todayKey, ids: [] }; }
 
   var col = findDateColumns_([today])[todayKey];
+  var archived = col ? {} : archivedRosterShifts_([today])[todayKey] || {};
   var rows = cachedEmployeeRows_();
   var allEmps = cachedGetAll_(SHEET.EMPLOYEES).filter(function (e) { return e.Active; });
   var empById = {};
@@ -526,7 +552,8 @@ function sendCheckInReminders_() {
     if (!r.employeeId) return;
     var emp = empById[String(r.employeeId)];
     if (!emp) return;
-    var code = (col && r.cells[col - 1]) ? String(r.cells[col - 1]).trim().toUpperCase() : '';
+    var value = col ? r.cells[col - 1] : archived[String(r.employeeId)];
+    var code = value ? String(value).trim().toUpperCase() : '';
     if (!code || isOffShiftCode_(code)) return;
     var shift = shiftByCode_(code);
     if (!shift || !shift.StartTime) return;
@@ -534,15 +561,14 @@ function sendCheckInReminders_() {
     if (nowMin >= sm - advanceMin && nowMin < sm) {
       if (checkedIn[String(r.employeeId)]) return;
       if (sentMap.ids.indexOf(String(r.employeeId)) !== -1) return;
-      sentMap.ids.push(String(r.employeeId));
       due.push({ id: String(r.employeeId), name: emp.FullName, shiftName: shift.Name, start: shift.StartTime });
     }
   });
 
-  if (due.length) kvPutJson_(sentMapKey, sentMap, 3600);
-
   var sent = 0;
   due.forEach(function (d) {
+    var employeeId = String(d.id);
+    if (sentMap.ids.indexOf(employeeId) !== -1) return;
     var res = notifyEmployees_(
       [d.id],
       'Waktunya Check-in',
@@ -550,7 +576,11 @@ function sendCheckInReminders_() {
       'attendance',
       { tag: 'reminder-' + todayKey + '-' + d.id }
     );
-    if (res && res.ok) sent++;
+    if (res && res.ok) {
+      sent++;
+      sentMap.ids.push(employeeId);
+      kvPutJson_(sentMapKey, sentMap, 3600);
+    }
   });
 
   /* Clock-out reminders ride the same 15-minute trigger. */
@@ -561,17 +591,22 @@ function sendCheckInReminders_() {
   return { ok: sent > 0, due: due.length, sent: sent, checkOut: checkOutResult };
 }
 
-/** Self-heal: ensure a 15-minute reminder trigger exists without creating duplicates. */
+/** Self-heal the reminder trigger to a five-minute cadence without duplicates.
+ *  The version marker upgrades an existing 15-minute trigger after deployment. */
 function selfHealPushTrigger_() {
+  var needsRefresh = kvGet_(PUSH_REMINDER_TRIGGER_VERSION_KEY_) !== PUSH_REMINDER_TRIGGER_VERSION_;
   var triggers = ScriptApp.getProjectTriggers();
   var found = false;
   for (var i = 0; i < triggers.length; i++) {
     if (triggers[i].getHandlerFunction() === 'sendCheckInReminders_') {
-      if (found) { ScriptApp.deleteTrigger(triggers[i]); }
+      if (needsRefresh || found) { ScriptApp.deleteTrigger(triggers[i]); }
       else found = true;
     }
   }
-  if (!found) ScriptApp.newTrigger('sendCheckInReminders_').timeBased().everyMinutes(15).create();
+  if (needsRefresh || !found) {
+    ScriptApp.newTrigger('sendCheckInReminders_').timeBased().everyMinutes(5).create();
+  }
+  kvPut_(PUSH_REMINDER_TRIGGER_VERSION_KEY_, PUSH_REMINDER_TRIGGER_VERSION_);
   selfHealWarmupTrigger_();
 }
 
@@ -598,14 +633,15 @@ function selfHealWarmupTrigger_() {
   if (!found) ScriptApp.newTrigger('warmup_').timeBased().everyMinutes(5).create();
 }
 
-/** One-time setup: (re)create the 15-minute reminder trigger. Run from the Apps Script editor. */
+/** One-time setup: (re)create the five-minute reminder trigger. Run from the Apps Script editor. */
 function setupPushTriggers() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'sendCheckInReminders_' || t.getHandlerFunction() === 'warmup_') ScriptApp.deleteTrigger(t);
   });
-  ScriptApp.newTrigger('sendCheckInReminders_').timeBased().everyMinutes(15).create();
+  ScriptApp.newTrigger('sendCheckInReminders_').timeBased().everyMinutes(5).create();
   ScriptApp.newTrigger('warmup_').timeBased().everyMinutes(5).create();
-  return 'OK: reminder trigger (15 min) + warmup trigger (5 min) active.';
+  kvPut_(PUSH_REMINDER_TRIGGER_VERSION_KEY_, PUSH_REMINDER_TRIGGER_VERSION_);
+  return 'OK: reminder trigger (5 min) + warmup trigger (5 min) active.';
 }
 
 /** Admin: inspect the project's time-driven triggers (reminder verification). */

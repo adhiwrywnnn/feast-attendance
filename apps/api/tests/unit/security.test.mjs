@@ -94,8 +94,8 @@ test('the RPC whitelist matches the legacy surface exactly', () => {
   }
 });
 
-test('only reviewed auth RPCs are implemented by the Worker', () => {
-  for (const fn of ['login', 'logout', 'changePassword', 'changeUsername']) {
+test('the auth compatibility adapter handles only the reviewed auth RPCs', () => {
+  for (const fn of ['login', 'logout', 'changePassword', 'changeUsername', 'resetPassword']) {
     assert.equal(isWorkerAuthFunction(fn), true);
   }
   for (const fn of ['getDashboardData', 'loginWithDashboard', 'edgeLogin', 'checkIn']) {
@@ -222,44 +222,39 @@ test('central authorization guard preserves role, permission, and ownership boun
 
 // --- retention ---------------------------------------------------------
 
-test('no retention duration is invented', () => {
+test('approved retention decisions are explicit and undecided classes stay blocked', () => {
   const decisions = loadDecisions({});
-  for (const purpose of RETENTION_CLASSES) {
-    const entry = decisionFor(decisions, purpose);
-    assert.equal(entry.decided, false, `${purpose} must not be decided`);
-    assert.equal(entry.days, null);
-    assert.equal(isDecided(entry), false);
+  assert.equal(decisionFor(decisions, 'attendance_checkin').days, 30);
+  assert.equal(isDecided(decisionFor(decisions, 'attendance_checkin')), true);
+  assert.equal(decisionFor(decisions, 'medical').mode, 'approved_at');
+  for (const purpose of RETENTION_CLASSES.filter((value) => !['attendance_checkin', 'attendance_checkout', 'medical'].includes(value))) {
+    assert.equal(isDecided(decisionFor(decisions, purpose)), false, `${purpose} must remain undecided`);
   }
 });
 
-test('an undecided policy selects nothing for deletion', () => {
+test('approved selfie and medical expiries are eligible while undecided classes are skipped', () => {
   const decisions = loadDecisions({});
   const files = [
     { id: 'f1', purpose: 'attendance_checkin', expires_at: '2020-01-01T00:00:00.000Z' },
     { id: 'f2', purpose: 'medical', expires_at: '2020-01-01T00:00:00.000Z' },
+    { id: 'f3', purpose: 'profile', expires_at: '2020-01-01T00:00:00.000Z' },
   ];
   const { eligible, skipped } = selectExpiredForCleanup(decisions, files, new Date('2026-10-07T00:00:00Z'));
-  assert.deepEqual(eligible, [], 'nothing may be deleted before the decision exists');
-  assert.equal(skipped.length, 2);
-  assert.ok(skipped.every((s) => s.reason === 'retention_undecided'));
+  assert.deepEqual(eligible.map((file) => file.id), ['f1', 'f2']);
+  assert.deepEqual(skipped, [{ id: 'f3', purpose: 'profile', reason: 'retention_undecided' }]);
 });
 
-test('an approved duration makes expired files eligible, and only those', () => {
-  const decisions = loadDecisions({
-    'retention.attendance_checkin.days': '30',
-  });
+test('legal hold always wins over an otherwise expired retention decision', () => {
+  const decisions = loadDecisions();
   const now = new Date('2026-10-07T00:00:00Z');
   const { eligible, skipped } = selectExpiredForCleanup(decisions, [
-    { id: 'old', purpose: 'attendance_checkin', expires_at: '2026-09-01T00:00:00.000Z' },
+    { id: 'held', purpose: 'attendance_checkin', expires_at: '2020-01-01T00:00:00.000Z', legal_hold_active: true },
     { id: 'fresh', purpose: 'attendance_checkin', expires_at: '2026-12-01T00:00:00.000Z' },
     { id: 'undated', purpose: 'attendance_checkin', expires_at: null },
-    { id: 'medical', purpose: 'medical', expires_at: '2020-01-01T00:00:00.000Z' },
   ], now);
 
-  assert.deepEqual(eligible.map((f) => f.id), ['old']);
-  // The medical file is still undecided, so it is skipped rather than deleted
-  // under the selfie policy. A file with no expiry simply is not due.
-  assert.deepEqual(skipped.map((s) => s.id), ['medical']);
+  assert.deepEqual(eligible, []);
+  assert.deepEqual(skipped, [{ id: 'held', purpose: 'attendance_checkin', reason: 'legal_hold' }]);
 });
 
 // --- business clock ----------------------------------------------------

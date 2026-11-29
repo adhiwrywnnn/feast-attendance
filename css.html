@@ -9,6 +9,7 @@
       --c-secondary: #C98A3B;
       --c-secondary-600: #A46B24;
       --c-secondary-100: #F6E9D4;
+      --c-avatar-foreground: #211F1B;
       --c-success: #3F7D53;
       --c-success-100: #E3F0E6;
       --c-warning: #C4831A;
@@ -58,6 +59,7 @@
       --c-secondary: #D9A85B;
       --c-secondary-600: #E4BC78;
       --c-secondary-100: #3A2F1D;
+      --c-avatar-foreground: #14140F;
       --c-success: #5DB57A;
       --c-success-100: #1E2C22;
       --c-warning: #D99A38;
@@ -341,7 +343,7 @@
 
     .field label {
       display: block;
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 600;
       color: var(--c-text-2);
       margin-bottom: var(--sp-2);
@@ -377,7 +379,7 @@
     }
 
     .field-err {
-      font-size: 12px;
+      font-size: 13px;
       color: var(--c-danger);
       margin-top: var(--sp-2);
       display: none;
@@ -521,12 +523,13 @@
       padding: 10px 16px;
       border-radius: var(--radius-md);
       border: 1px solid transparent;
-      font-size: 13px;
+      font-size: 14px;
       font-weight: 600;
       cursor: pointer;
       transition: .15s;
       white-space: nowrap;
-      line-height: 1;
+      line-height: 1.2;
+      min-height: 40px;
     }
 
     .btn .icon {
@@ -582,8 +585,9 @@
     }
 
     .btn-sm {
-      padding: 6px 11px;
-      font-size: 12px;
+      padding: 7px 11px;
+      font-size: 13px;
+      min-height: 34px;
     }
 
     .btn-block {
@@ -732,7 +736,7 @@
       height: 28px;
       border-radius: 50%;
       background: var(--c-secondary);
-      color: #fff;
+      color: var(--c-avatar-foreground);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -766,7 +770,7 @@
     }
 
     .nav-section-label {
-      font-size: 10.5px;
+      font-size: 12px;
       letter-spacing: .08em;
       text-transform: uppercase;
       color: var(--c-disabled);
@@ -786,6 +790,12 @@
       font-weight: 500;
       margin-bottom: 2px;
       position: relative;
+      width: 100%;
+      border: 0;
+      background: transparent;
+      font-family: inherit;
+      line-height: inherit;
+      text-align: left;
     }
 
     .nav-item .icon {
@@ -922,6 +932,12 @@
       }
     }
 
+    @media (min-width:769px) and (max-width:1200px) {
+      #dash-stats.dashboard-stats {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
     .card {
       background: var(--c-surface);
       border: 1px solid var(--c-border);
@@ -951,6 +967,59 @@
       padding: var(--sp-6);
     }
 
+    .admin-settings {
+      display: grid;
+      gap: var(--sp-5);
+    }
+
+    .admin-settings-group {
+      min-width: 0;
+    }
+
+    .admin-settings-group + .admin-settings-group {
+      padding-top: var(--sp-5);
+      border-top: 1px solid var(--c-border);
+    }
+
+    .admin-settings-group h3 {
+      font-size: 16px;
+    }
+
+    .admin-settings-group > p,
+    .admin-settings-advanced > p {
+      max-width: 70ch;
+      margin-top: 4px;
+      color: var(--c-text-2);
+      font-size: 13px;
+    }
+
+    .admin-settings-group .field:last-child {
+      margin-bottom: 0;
+    }
+
+    .admin-settings-advanced {
+      padding: var(--sp-4) 0;
+      border-top: 1px solid var(--c-border);
+      border-bottom: 1px solid var(--c-border);
+    }
+
+    .admin-settings-advanced summary {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .admin-settings-advanced[open] summary {
+      margin-bottom: var(--sp-4);
+    }
+
+    .admin-settings-advanced .admin-settings-group + .admin-settings-group {
+      margin-top: var(--sp-5);
+    }
+
     .stat-card {
       padding: var(--sp-6);
       display: flex;
@@ -965,7 +1034,7 @@
     }
 
     .stat-card .label {
-      font-size: 12px;
+      font-size: 13px;
       color: var(--c-text-2);
       font-weight: 600;
     }
@@ -996,6 +1065,95 @@
 
     .delta.down {
       color: var(--c-danger);
+    }
+
+    .dash-status-icon[data-tone="success"] {
+      background: var(--c-success-100);
+      color: var(--c-success);
+    }
+
+    .dash-status-icon[data-tone="warning"] {
+      background: var(--c-warning-100);
+      color: var(--c-warning);
+    }
+
+    .dash-status-icon[data-tone="neutral"] {
+      background: var(--c-bg);
+      color: var(--c-text-2);
+    }
+
+    .dash-status-icon[data-tone="danger"] {
+      background: var(--c-danger-100);
+      color: var(--c-danger);
+    }
+
+    .dash-status-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--sp-2);
+    }
+
+    .dash-status-copy {
+      flex: 1 1 128px;
+      color: var(--c-text-2);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .dash-attendance-link {
+      flex: none;
+      min-height: 36px;
+      margin-left: auto;
+      padding-inline: var(--sp-2);
+    }
+
+    .dash-attendance-link .icon {
+      width: 14px;
+      height: 14px;
+    }
+
+    .dashboard-inline-error {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--sp-2);
+      color: var(--c-text-2);
+      font-size: 12px;
+    }
+
+    .dashboard-error {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-5);
+      max-width: 54rem;
+    }
+
+    .dashboard-error p {
+      margin-top: var(--sp-1);
+    }
+
+    @media (max-width:767px) {
+      .dash-attendance-link {
+        min-height: 44px;
+      }
+
+      .dashboard-error {
+        align-items: stretch;
+        flex-direction: column;
+      }
+
+      .dashboard-error .btn {
+        min-height: 44px;
+        justify-content: center;
+      }
+
+      .attendance-actions .btn {
+        min-height: 48px;
+      }
     }
 
     .badge {
@@ -1315,7 +1473,7 @@
     table.dt {
       width: 100%;
       border-collapse: collapse;
-      font-size: 13px;
+      font-size: 14px;
     }
 
     table.dt thead th {
@@ -1323,7 +1481,7 @@
       top: 0;
       background: var(--c-bg);
       text-align: left;
-      font-size: 11px;
+      font-size: 12px;
       letter-spacing: .04em;
       text-transform: uppercase;
       color: var(--c-text-2);
@@ -1882,8 +2040,22 @@
       gap: 3px;
       color: var(--c-text-2);
       cursor: pointer;
-      font-size: 10.5px;
+      min-width: 0;
+      min-height: 60px;
+      padding: 4px 2px;
+      border: 0;
+      background: transparent;
+      font-family: inherit;
+      font-size: 12px;
       font-weight: 600;
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+
+    .bn-item:focus-visible,
+    .nav-item:focus-visible {
+      outline: 2px solid var(--c-primary);
+      outline-offset: 2px;
     }
 
     .bn-item .icon {

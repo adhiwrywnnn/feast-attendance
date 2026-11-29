@@ -26,7 +26,60 @@ function kvGetJson_(key) {
 }
 function kvPutJson_(key, obj, ttlSec) {
   obj.exp = Date.now() + ttlSec * 1000;
-  kvPut_(key, JSON.stringify(obj));
+  if (key.indexOf('sess_') === 0) {
+    withScriptLock_(function () { kvPut_(key, JSON.stringify(obj)); });
+  } else {
+    kvPut_(key, JSON.stringify(obj));
+  }
+}
+
+// Never report a successful login unless the durable session can be read back.
+function storeLoginSession_(session) {
+  var key = 'sess_' + session.token;
+  var value = JSON.stringify({ session: session, exp: Date.now() + CONFIG.SESSION_TTL_SEC * 1000 });
+  try {
+    withScriptLock_(function () {
+      var store = PropertiesService.getScriptProperties();
+      store.setProperty(key, value);
+      if (store.getProperty(key) !== value) throw new Error('Session write verification failed');
+    });
+  } catch (e) {
+    throw new Error('Penyimpanan sesi tidak tersedia. Silakan coba lagi.');
+  }
+}
+
+/** Run manually from the Apps Script editor; do not expose via browser RPC. */
+function cleanupPropertiesQuota_() {
+  var store = PropertiesService.getScriptProperties();
+  var snapshot = store.getProperties();
+  var result = { deletedCacheKeys: 0, deletedExpiredSessions: 0, estimatedBytesBefore: 0, estimatedBytesAfter: 0 };
+  function bytes(properties) {
+    return Object.keys(properties).reduce(function (sum, key) {
+      return sum + Utilities.newBlob(key).getBytes().length + Utilities.newBlob(properties[key]).getBytes().length;
+    }, 0);
+  }
+  result.estimatedBytesBefore = bytes(snapshot);
+  Object.keys(snapshot).forEach(function (key) {
+    if (key.indexOf('m:') === 0 || key === 'roster_grid_tier2') {
+      store.deleteProperty(key);
+      result.deletedCacheKeys++;
+    } else if (key.indexOf('sess_') === 0) {
+      withScriptLock_(function () {
+        var raw = store.getProperty(key);
+        if (!raw) return;
+        var record;
+        try { record = JSON.parse(raw); } catch (e) { return; }
+        if (record && typeof record.exp === 'number' && isFinite(record.exp) && record.exp > 0 && record.exp <= Date.now()) {
+          store.deleteProperty(key);
+          result.deletedExpiredSessions++;
+        }
+      });
+    }
+  });
+  result.estimatedBytesAfter = bytes(store.getProperties());
+  result.estimatedBytesFreed = result.estimatedBytesBefore - result.estimatedBytesAfter;
+  console.log(JSON.stringify(result));
+  return result;
 }
 
 /** Iterated SHA-256 password hash (PBKDF2-like, GAS has no bcrypt).
@@ -128,21 +181,71 @@ function sessionVersionKey_(username) {
 }
 
 function currentSessionVersion_(username) {
-  var obj = kvGetJson_(sessionVersionKey_(username));
-  return obj ? String(obj.v) : '0';
+  var raw = PropertiesService.getScriptProperties().getProperty(sessionVersionKey_(username));
+  if (!raw) return '0';
+  var obj = JSON.parse(raw);
+  var exp = Number(obj && obj.exp);
+  if (!obj || !obj.v || !isFinite(exp) || exp <= 0) throw new Error('Status sesi tidak tersedia.');
+  return Date.now() > exp ? '0' : String(obj.v);
 }
 
 function bumpSessionVersion_(username) {
-  var v = String(Date.now());
-  kvPutJson_(sessionVersionKey_(username), { v: v }, CONFIG.SESSION_TTL_SEC);
+  var v = Utilities.getUuid();
+  // Revocation must not appear successful if the durable store is unavailable.
+  PropertiesService.getScriptProperties().setProperty(sessionVersionKey_(username), JSON.stringify({
+    v: v, exp: Date.now() + CONFIG.SESSION_TTL_SEC * 1000
+  }));
   return v;
+}
+
+function isActiveUser_(user) {
+  var value = user && user.Active;
+  return value === true || value === 1 || String(value).trim().toLowerCase() === 'true';
+}
+
+/** Cache is non-authoritative and is invalidated on application-side user changes. */
+function activeCachedUser_(username) {
+  var uname = String(username || '').trim().toLowerCase();
+  var matches = cachedAuthUsers_().filter(function (user) {
+    return String(user.Username || '').trim().toLowerCase() === uname;
+  });
+  if (matches.length !== 1 || !isActiveUser_(matches[0]) ||
+      CONFIG.ROLES.indexOf(String(matches[0].Role || '')) === -1) {
+    throw new Error('Sesi tidak valid. Silakan login ulang.');
+  }
+  return matches[0];
+}
+
+/** Read current account status from the Sheet, not a potentially stale cache. */
+function requireActiveUser_(username) {
+  var sh = sheet_(SHEET.USERS);
+  var head = headers_(sh);
+  var usernameCol = head.indexOf('Username') + 1;
+  var activeCol = head.indexOf('Active') + 1;
+  if (!usernameCol || !activeCol) throw new Error('Status akun tidak tersedia.');
+  var count = Math.max(0, sh.getLastRow() - 1);
+  if (!count) throw new Error('Sesi tidak valid. Silakan login ulang.');
+  var names = sh.getRange(2, usernameCol, count, 1).getValues();
+  var active = sh.getRange(2, activeCol, count, 1).getValues();
+  var uname = String(username || '').trim().toLowerCase();
+  var matches = [];
+  for (var i = 0; i < count; i++) {
+    if (String(names[i][0] || '').trim().toLowerCase() === uname) matches.push(active[i][0]);
+  }
+  var value = matches[0];
+  if (matches.length !== 1 || !(value === true || value === 1 || String(value).trim().toLowerCase() === 'true')) {
+    throw new Error('Sesi tidak valid. Silakan login ulang.');
+  }
+  for (var j = 0; j < count; j++) {
+    if (String(names[j][0] || '').trim().toLowerCase() === uname) return j + 2;
+  }
 }
 
 function login(username, password) {
   var uname = requireString_(username, 'Username', 60).toLowerCase();
   if (!password) throw new Error('Password wajib diisi.');
   ensureHeaders_(SHEET.USERS, SHEET_HEADERS.Users);
-  var user = cachedGetAll_(SHEET.USERS).filter(function (u) { return String(u.Username || '').toLowerCase() === uname; })[0];
+  var user = cachedAuthUsers_().filter(function (u) { return String(u.Username || '').toLowerCase() === uname; })[0];
   if (!user) {
     // Equalize timing: run a dummy hash so "user not found" costs the same as a real verify.
     hashPassword_(Utilities.getUuid(), Utilities.getUuid());
@@ -155,6 +258,17 @@ function login(username, password) {
     checkLoginLockout_(uname);
     throw new Error('Username atau password salah.');
   }
+  var userRow = requireActiveUser_(uname);
+  var freshUser = readAuthUsers_(userRow, 1)[0];
+  // A manually changed password or role must not be accepted from a stale cache.
+  if (!isActiveUser_(freshUser) ||
+      String(freshUser.Username || '').trim().toLowerCase() !== uname ||
+      ((String(freshUser.PasswordHash) !== String(user.PasswordHash) || String(freshUser.Salt) !== String(user.Salt)) &&
+       !verifyPassword_(password, freshUser.Salt, freshUser.PasswordHash))) {
+    registerLoginFailure_(uname);
+    throw new Error('Username atau password salah.');
+  }
+  user = freshUser;
   clearLoginFailures_(uname);
   // Migrate legacy single-round hash to iterated form on successful login.
   if (!/^sha256i\$/.test(String(user.PasswordHash || ''))) {
@@ -175,7 +289,7 @@ function login(username, password) {
     employeeId: user.EmployeeID,
     pv: currentSessionVersion_(uname)
   };
-  kvPutJson_('sess_' + token, { session: session }, CONFIG.SESSION_TTL_SEC);
+  storeLoginSession_(session);
   logAudit_(session, 'LOGIN', user.Username);
   return session;
 }
@@ -183,6 +297,7 @@ function login(username, password) {
 function edgeLogin(username, profile, edgeSecret, expectedPv) {
   var uname = requireString_(username, 'Username', 60).toLowerCase();
   requireEdgeAuthSecret_(edgeSecret);
+  requireActiveUser_(uname);
   profile = profile || {};
   if (String(profile.username || '').toLowerCase() !== uname) {
     throw new Error('Edge auth profile tidak valid.');
@@ -203,15 +318,15 @@ function edgeLogin(username, profile, edgeSecret, expectedPv) {
     employeeId: String(profile.employeeId || ''),
     pv: curPv
   };
-  kvPutJson_('sess_' + token, { session: session }, CONFIG.SESSION_TTL_SEC);
+  storeLoginSession_(session);
   logAudit_(session, 'LOGIN_EDGE', uname);
   return session;
 }
 
 function exportEdgeAuthUsers(edgeSecret) {
   requireEdgeAuthSecret_(edgeSecret);
-  return cachedGetAll_(SHEET.USERS).filter(function (u) {
-    return !!u.Active && !!u.Username && !!u.PasswordHash && !!u.Salt;
+  return cachedAuthUsers_().filter(function (u) {
+    return isActiveUser_(u) && !!u.Username && !!u.PasswordHash && !!u.Salt;
   }).map(function (u) {
     var uname = String(u.Username || '').toLowerCase();
     return {
@@ -220,6 +335,7 @@ function exportEdgeAuthUsers(edgeSecret) {
       role: String(u.Role || 'Employee'),
       department: String(u.Department || ''),
       employeeId: String(u.EmployeeID || ''),
+      active: true,
       salt: String(u.Salt || ''),
       passwordHash: String(u.PasswordHash || ''),
       pv: currentSessionVersion_(uname)
@@ -263,8 +379,14 @@ function configureEdgeAuthSecret_(secret) {
 }
 
 function logout(token) {
-  kvRemove_('sess_' + token);
+  if (String(token || '').indexOf('edge.') === 0) throw new Error('Sesi tidak valid. Silakan login ulang.');
+  if (token) PropertiesService.getScriptProperties().deleteProperty('sess_' + token);
   return { ok: true };
+}
+
+function sessionInfo(token) {
+  var s = requireSession(token);
+  return { username: s.username, fullName: s.fullName, role: s.role, department: s.department, employeeId: s.employeeId };
 }
 
 function changePassword(token, currentPassword, newPassword) {
@@ -390,17 +512,24 @@ function getProfilePhoto(token) {
 
 function getSession_(token) {
   if (!token) throw new Error('Sesi tidak valid. Silakan login ulang.');
-  if (String(token).indexOf('edge.') === 0) return verifyEdgeSession_(token);
-  var obj = kvGetJson_('sess_' + token);
-  if (!obj || !obj.session) throw new Error('Sesi kedaluwarsa. Silakan login ulang.');
-  var sess = obj.session;
-  // Session version check: password resets/changes bump the version, revoking
-  // every session minted before the bump (including stolen tokens).
-  var cur = currentSessionVersion_(sess.username);
-  if (String(sess.pv || '0') !== cur) {
-    kvRemove_('sess_' + token);
-    throw new Error('Sesi kedaluwarsa. Silakan login ulang.');
+  var sess;
+  if (String(token).indexOf('edge.') === 0) {
+    sess = verifyEdgeSession_(token);
+  } else {
+    var obj = kvGetJson_('sess_' + token);
+    if (!obj || !obj.session) throw new Error('Sesi kedaluwarsa. Silakan login ulang.');
+    sess = obj.session;
+    var cur = currentSessionVersion_(sess.username);
+    if (String(sess.pv || '0') !== cur) {
+      kvRemove_('sess_' + token);
+      throw new Error('Sesi kedaluwarsa. Silakan login ulang.');
+    }
   }
+  var user = activeCachedUser_(sess.username);
+  sess.role = user.Role;
+  sess.fullName = user.FullName;
+  sess.department = user.Department;
+  sess.employeeId = user.EmployeeID;
   return sess;
 }
 

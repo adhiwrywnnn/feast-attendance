@@ -1,0 +1,32 @@
+# ============================================================
+# Feast API Worker — isolated TEST configuration TEMPLATE
+# ============================================================
+# TEMPLATE ONLY — NOT DEPLOYABLE until the placeholder D1 id is replaced.
+# Provisioning/deployment is approval-gated. This config is deliberately
+# Phase-3-only: no production routes, R2, Queue, KV, Cron, or secrets.
+#
+# Copy to wrangler.test.toml (git-ignored), replace the D1 placeholder, then
+# follow the explicit Cloudflare approval gate documented in README.md.
+# ============================================================
+
+name = "feast-api-test"
+main = "src/index/worker.ts"
+compatibility_date = "2026-09-14"
+# Only Pages Preview may reach this Worker through a Service binding.
+workers_dev = false
+
+[observability]
+enabled = true
+
+[vars]
+ENVIRONMENT = "test"
+LOG_LEVEL = "info"
+BUSINESS_TIMEZONE = "Asia/Makassar"
+MAX_RPC_BODY_BYTES = "6291456"
+ALLOW_PRECISE_GPS = "false"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "feast_api_test"
+database_id = "REPLACE_ME_D1_TEST_DATABASE_ID"
+migrations_dir = "migrations"

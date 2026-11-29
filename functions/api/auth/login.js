@@ -1,10 +1,8 @@
 /* POST /api/auth/login
-   Phase 2 of the auth migration:
-   - If AUTH_KV + EDGE_AUTH_SECRET are configured, verify a learned edge auth
-     record first, then issue an edge-signed session token directly.
-   - If the cache is missing, stale, or invalid, fall back to GAS login and learn
-     a short-lived edge auth record from the successful GAS session.
-   - If no binding/secret exists, behavior remains the phase-1 GAS fallback. */
+   AUTH_KV is an advisory cache only. GAS confirms credentials and current account
+   state before any token is issued, because KV invalidation is not immediate. */
+
+import { appendSessionCookies, newCsrfToken, publicProfile } from '../../_lib/browser-auth.mjs';
 
 const json = (obj, status = 200, headers = {}) =>
   new Response(JSON.stringify(obj), {
@@ -12,7 +10,7 @@ const json = (obj, status = 200, headers = {}) =>
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers }
   });
 
-const DEFAULT_GAS =
+export const DEFAULT_GAS =
   'https://script.google.com/macros/s/AKfycbxExJga4MyraK-V5m90BvOU3Z6nNu9PG8-Fk1ny93pg_G6V7oXDuInDGGNFzl-XzO5e/exec';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -154,6 +152,7 @@ async function newAuthRecord_(username, password, session) {
   const hash = await derivePasswordHash_(password, saltB64, EDGE_HASH_ITERATIONS);
   return {
     username,
+    active: true,
     salt: saltB64,
     hash,
     iterations: EDGE_HASH_ITERATIONS,
@@ -249,7 +248,7 @@ async function loginRateLimit_(ip, limit, windowSec) {
   return m.c > limit;
 }
 
-async function callGasRpc_(gasUrl, fn, args) {
+export async function callGasRpc_(gasUrl, fn, args) {
   const bodyJson = JSON.stringify({ fn, args });
   let res;
   for (let attempt = 0; ; attempt++) {
@@ -326,41 +325,35 @@ async function tryEdgeCachedLogin_(env, gasUrl, username, password, startedAt, r
   if (!env.AUTH_KV || !edgeSecret || !edgeTokensEnabled_(env)) return null;
   const record = await getAuthRecord_(env.AUTH_KV, username);
   if (!record) return null;
-  const passwordOk = await verifyAuthRecord_(record, password);
-  if (!passwordOk) return null;
-  if (record.mode === 'gas-sha256i') {
-    try {
-      const upgraded = await newAuthRecord_(username, password, { ...record.profile, pv: record.pv });
-      await putAuthRecord_(env.AUTH_KV, username, upgraded);
-    } catch (e) {}
+  if (record.active === false) {
+    return json({ ok: false, error: 'Username atau password salah.' }, 200,
+      authHeaders('edge-inactive', startedAt, { rid }));
   }
-
-  const session = await issueEdgeSession_(edgeSecret, { ...record.profile, pv: record.pv });
-  emitLoginPerf_({
-    rid, path: 'edge-cache', status: 200,
-    ms_total: Date.now() - startedAt, ms_gas: 0,
-    ok: true, response_bytes: null, upgraded_record: record.mode === 'gas-sha256i'
-  });
-  return json({ ok: true, result: session }, 200, authHeaders('edge-cache', startedAt, { rid, edgeMs: 0 }));
+  // Even a successful cached password check cannot prove current status/version.
+  return null;
 }
 
-async function gasLoginAndLearn_(env, gasUrl, username, password, startedAt, rid) {
+async function gasLoginAndLearn_(env, gasUrl, username, password, startedAt, rid, bootstrap) {
   const edgeSecret = edgeSecret_(env);
   const tGas = Date.now();
-  const gas = await callGasRpc_(env.GAS_EXEC_URL || gasUrl, 'login', [username, password]);
+  let gas = await callGasRpc_(env.GAS_EXEC_URL || gasUrl, bootstrap ? 'loginWithDashboard' : 'login', [username, password]);
+  if (bootstrap && gas.status === 200) {
+    try {
+      const result = JSON.parse(gas.text);
+      if (result && result.ok === false && /^Endpoint tidak dikenal:\s*loginWithDashboard$/.test(result.error || '')) {
+        gas = await callGasRpc_(env.GAS_EXEC_URL || gasUrl, 'login', [username, password]);
+      }
+    } catch (e) {}
+  }
   const msGas = Date.now() - tGas;
   const ok = parseGasOk_(gas);
   let path = 'gas';
   let out;
   if (ok && env.AUTH_KV && edgeSecret) {
     try {
-      const record = await newAuthRecord_(username, password, ok.result);
+      const record = await newAuthRecord_(username, password, ok.result.session || ok.result);
       await putAuthRecord_(env.AUTH_KV, username, record);
-      if (edgeTokensEnabled_(env)) {
-        const session = await issueEdgeSession_(edgeSecret, ok.result);
-        path = 'gas-learn';
-        out = json({ ok: true, result: session }, 200, authHeaders('gas-learn', startedAt, { rid, gasMs: msGas }));
-      }
+      path = 'gas-learn';
     } catch (e) {}
   }
   if (!out) out = gasResponse_(gas, authHeaders('gas', startedAt, { rid, gasMs: msGas }));
@@ -398,5 +391,20 @@ export async function onRequestPost({ request, env }) {
   const gasUrl = env.GAS_EXEC_URL || DEFAULT_GAS;
   const edge = await tryEdgeCachedLogin_(env, gasUrl, username, password, startedAt, rid);
   if (edge) return edge;
-  return gasLoginAndLearn_(env, gasUrl, username, password, startedAt, rid);
+  const response = await gasLoginAndLearn_(env, gasUrl, username, password, startedAt, rid, body.bootstrap === true);
+  let data;
+  try { data = await response.clone().json(); } catch { return json({ ok: false, error: 'Respons login tidak valid.' }, 502); }
+  if (!data || data.ok !== true) {
+    return json({ ok: false, error: String((data && data.error) || 'Login gagal.') }, response.status);
+  }
+  const bundle = data.result && data.result.session ? data.result : null;
+  const session = bundle ? bundle.session : data.result;
+  if (!session || !session.token || String(session.token).startsWith('edge.')) {
+    return json({ ok: false, error: 'Sesi login tidak valid.' }, 502);
+  }
+  const headers = new Headers(response.headers);
+  appendSessionCookies(headers, session.token, newCsrfToken());
+  const result = publicProfile(session);
+  if (bundle && bundle.dashboard && typeof bundle.dashboard === 'object') result.dashboard = bundle.dashboard;
+  return new Response(JSON.stringify({ ok: true, result }), { status: 200, headers });
 }

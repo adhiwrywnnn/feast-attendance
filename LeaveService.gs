@@ -10,7 +10,7 @@ function currentYear_() {
   return Number(Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Makassar', 'yyyy'));
 }
 
-/** Fetch (or lazily create with the default quota) the balance row for an employee+year. */
+/** Fetch (or lazily create with the default quota) the balance row for a mutation path. */
 function getLeaveBalanceRow_(employeeId, year) {
   ensureHeaders_(SHEET.LEAVE_BALANCE, SHEET_HEADERS.LeaveBalance);
   var rows = getAll(SHEET.LEAVE_BALANCE).filter(function (r) {
@@ -35,24 +35,41 @@ function getLeaveBalances(token) {
   var s = requireSession(token);
   perfStampAuth_();
   var year = currentYear_();
+  var emps = null;
   if (s.role === 'Employee') {
     if (!s.employeeId) return [];
-    var own = balanceObject_(s.employeeId, s.fullName, s.department, year);
-    perfStampSheets_(); perfStampCompute_();
-    return [own];
+  } else {
+    requireRole(token, ['Administrator', 'Manager', 'Payroll']);
+    emps = getAll(SHEET.EMPLOYEES);
   }
-  requireRole(token, ['Administrator', 'Manager', 'Payroll']);
-  var emps = getAll(SHEET.EMPLOYEES);
-  perfStampSheets_();
-  var _out = emps.map(function (e) {
-    return balanceObject_(e.EmployeeID, e.FullName, e.Department, year);
+
+  var balanceRows = getAll(SHEET.LEAVE_BALANCE);
+  var balanceByEmployee = {};
+  balanceRows.forEach(function (row) {
+    if (String(row.Year) !== String(year)) return;
+    var key = '$' + String(row.EmployeeID);
+    if (!balanceByEmployee[key]) balanceByEmployee[key] = row;
   });
+  var defaultBalance = null;
+  function balanceFor(employeeId) {
+    var row = balanceByEmployee['$' + String(employeeId)];
+    if (row) return row;
+    if (!defaultBalance) defaultBalance = { Quota: getLeaveDefaultQuota_(), Used: 0, Adjusted: 0 };
+    return defaultBalance;
+  }
+
+  perfStampSheets_();
+  var _out = s.role === 'Employee'
+    ? [balanceObject_(s.employeeId, s.fullName, s.department, year, balanceFor(s.employeeId))]
+    : emps.map(function (e) {
+      return balanceObject_(e.EmployeeID, e.FullName, e.Department, year, balanceFor(e.EmployeeID));
+    });
   perfStampCompute_();
   return _out;
 }
 
-function balanceObject_(employeeId, name, dept, year) {
-  var b = getLeaveBalanceRow_(employeeId, year);
+function balanceObject_(employeeId, name, dept, year, balanceRow) {
+  var b = balanceRow || getLeaveBalanceRow_(employeeId, year);
   var quota = Number(b.Quota || 0), used = Number(b.Used || 0), adjusted = Number(b.Adjusted || 0);
   return { employeeId: employeeId, employeeName: name || employeeId, department: dept || '', year: year, quota: quota, used: used, adjusted: adjusted, remaining: quota + adjusted - used };
 }
@@ -166,6 +183,8 @@ function applyRosterLeaveDeductions_(s, period) {
     dateList.push(new Date(dt));
   }
   var colMap = findDateColumns_(dateList);
+  var missingDates = dateList.filter(function (date) { return !colMap[fmtDateOnly(date)]; });
+  var archived = missingDates.length ? archivedRosterShifts_(missingDates) : {};
   var rows = cachedEmployeeRows_();
 
   var nowCells = {};
@@ -174,7 +193,9 @@ function applyRosterLeaveDeductions_(s, period) {
     dateList.forEach(function (d) {
       var key = fmtDateOnly(d);
       var col = colMap[key];
-      var val = (col && r.cells[col - 1]) ? r.cells[col - 1] : '';
+      var val = col
+        ? (r.cells[col - 1] || '')
+        : ((archived[key] && archived[key][String(r.employeeId)]) || '');
       var code = (val instanceof Date) ? fmtDateOnly(val) : String(val || '').trim().toUpperCase();
       if (code === 'AL') nowCells[String(r.employeeId) + '|' + key] = true;
     });

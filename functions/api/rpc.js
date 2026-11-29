@@ -12,11 +12,10 @@
    BEFORE the script executes, so re-POSTing is safe. Once a 302 is received
    the script HAS run; we then retry the same echo URL and never re-POST.
 
-   EDGE CACHE: read-only responses are cached at the Cloudflare edge
-   (Cache API; in-memory fallback). The cache key hashes fn + full args —
-   since the session token is args[0] for authenticated calls, keys are
-   naturally per-user, so no cross-user data leak. TTL per function mirrors
-   the frontend cachedCall TTLs. Write functions are never cached. */
+   Protected response caching is disabled: neither opaque GAS sessions nor
+   edge tokens can be fully checked here for revocation and account status. */
+
+import { cookieValue, SESSION_COOKIE } from '../_lib/browser-auth.mjs';
 
 const json = (obj, status = 200) =>
   new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
@@ -373,6 +372,9 @@ export async function onRequestPost({ request, env }) {
     return finish_(ctx, json({ ok: false, error: 'fn required' }, 400));
   }
   ctx.fn = String(body.fn).slice(0, 60);
+  if (['login', 'loginWithDashboard', 'edgeLogin', 'exportEdgeAuthUsers', 'logout', 'sessionInfo'].includes(body.fn)) {
+    return finish_(ctx, json({ ok: false, error: 'Endpoint tidak tersedia.' }, 403));
+  }
 
   /* Per-IP login throttle — stops distributed brute force before it hits GAS. */
   if (body.fn === 'login' || body.fn === 'loginWithDashboard') {
@@ -386,6 +388,9 @@ export async function onRequestPost({ request, env }) {
 
   const gasUrl = env.GAS_EXEC_URL || DEFAULT_GAS;
   const args = Array.isArray(body.args) ? body.args : [];
+  const token = cookieValue(request, SESSION_COOKIE);
+  if (!token || token.startsWith('edge.')) return finish_(ctx, json({ ok: false, error: 'Sesi tidak valid. Silakan login ulang.' }, 401));
+  args[0] = token;
 
   /* Anti-GPS-spoof: append the caller's IP geolocation (from Cloudflare's request.cf)
      to checkIn/checkOut so GAS can cross-check it against the claimed coordinates. */
@@ -397,47 +402,14 @@ export async function onRequestPost({ request, env }) {
     }
   }
 
-  /* `cacheBodyJson` deliberately EXCLUDES `rid`. It is the cache-key source, and
-   rid is random per request, so including it would give every request a unique
-   key and disable the edge cache entirely.
-   `rid` is carried in the Worker->GAS envelope so the GAS-side perf trace can be
+  /* `rid` is carried in the Worker->GAS envelope so the GAS-side perf trace can be
    joined to this Worker line. Apps Script web-app event objects do NOT expose
    request headers, so the body is the only available channel. The frontend
    never sees or sets this. */
-  const cacheBodyJson = JSON.stringify({ fn: body.fn, args });
   const bodyJson = JSON.stringify({ fn: body.fn, args, rid: ctx.rid });
 
-  /* Edge-cache fast path for read-only calls.
-     - Shared data (role-independent master lists) uses a global key.
-     - Everything else uses a per-user key derived from a SIGNATURE-VERIFIED
-       edge token, so privileged responses can never cross users. */
-  const ttl = CACHE_TTL[body.fn];
-  let cacheKey = null;
-  if (ttl) {
-    const str = await buildCacheKey_(body.fn, args, cacheBodyJson, env);
-    if (str) {
-      cacheKey = { str, req: new Request('https://rpc-cache/' + encodeURIComponent(str)) };
-      const hit = await cacheGet(cacheKey);
-      if (hit) {
-        ctx.cache = 'hit';
-        /* Rebuild so the cached body also carries fresh Server-Timing. The
-           cached payload itself is never mutated or re-logged as a GAS call. */
-        const hitText = await hit.clone().text();
-        ctx.resText = hitText;
-        const out = new Response(hitText, {
-          status: 200,
-          headers: {
-            'Content-Type': 'application/json',
-            'Cache-Control': 'no-store'
-          }
-        });
-        return finish_(ctx, out);
-      }
-      ctx.cache = 'miss';
-    }
-  } else {
-    ctx.cache = 'not_cacheable';
-  }
+  // Every protected read must reach GAS, even if an old edge cache entry exists.
+  ctx.cache = 'not_cacheable';
 
   const tGasStart = Date.now();
   try {
@@ -500,9 +472,6 @@ export async function onRequestPost({ request, env }) {
         const text = await echoRes.text();
         ctx.msGas = Date.now() - tGasStart;
         ctx.resText = text;
-        if (ttl && cacheKey && isCacheable_(text)) {
-          try { await cachePut(cacheKey, text, ttl); } catch (e) {}
-        }
         return finish_(ctx, new Response(text, { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }));
       }
       if (attempt < ECHO_TRIES - 1) await sleep(100 * (attempt + 1));

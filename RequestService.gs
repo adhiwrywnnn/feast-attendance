@@ -37,7 +37,15 @@ function createRequest(token, payload) {
   if (!isValidDateStr_(payload.dateStart)) throw new Error('Tanggal mulai tidak valid.');
   if (!isValidDateStr_(payload.dateEnd)) throw new Error('Tanggal selesai tidak valid.');
   var timeStart = '', timeEnd = '', shiftCode = '', shiftCode2 = '', attachment = '', colleagueId = '', colleagueName = '';
-  if (type === 'Overtime' || type === 'Correction' || type === 'EarlyLeave') {
+  if (type === 'Correction') {
+    var hasCheckInCorrection = String(payload.timeStart || '').trim() !== '';
+    var hasCheckOutCorrection = String(payload.timeEnd || '').trim() !== '';
+    if (hasCheckInCorrection === hasCheckOutCorrection) {
+      throw new Error('Pilih tepat satu: koreksi jam masuk atau jam pulang.');
+    }
+    if (hasCheckInCorrection) timeStart = requireTime_(payload.timeStart, 'Jam masuk yang benar');
+    if (hasCheckOutCorrection) timeEnd = requireTime_(payload.timeEnd, 'Jam pulang yang benar');
+  } else if (type === 'Overtime' || type === 'EarlyLeave') {
     timeStart = requireTime_(payload.timeStart, type === 'EarlyLeave' ? 'Jam pulang seharusnya' : 'Jam mulai');
     timeEnd = requireTime_(payload.timeEnd, type === 'EarlyLeave' ? 'Jam pulang yang diminta' : 'Jam selesai');
   }
@@ -119,7 +127,7 @@ function createRequest(token, payload) {
     Attachment: attachment,
     Reason: reason,
     Status: 'Pending',
-    ApprovedBy: '', ApprovedAt: '', Notes: ''
+    ApprovedBy: '', ApprovedAt: '', Notes: '', RejectionReason: ''
   };
   if (type === 'Leave') {
     var days = leaveDaysBetween_(req.DateStart, req.DateEnd);
@@ -148,6 +156,16 @@ function createRequest(token, payload) {
   ensureHeaders_(SHEET.REQUESTS, SHEET_HEADERS.Requests);
   appendRow(SHEET.REQUESTS, req);
   logAudit_(s, 'SUBMIT_' + type.toUpperCase(), req.RequestID);
+  try {
+    notifyManagers_(
+      'Pengajuan Baru',
+      'Ada pengajuan ' + requestTypeLabel_(req.Type) + ' baru yang menunggu persetujuan.',
+      'requests',
+      { tag: 'req-new-' + req.RequestID }
+    );
+  } catch (pushErr) {
+    // A push failure must not make an already-saved request look unsuccessful.
+  }
   return req;
 }
 
@@ -406,12 +424,12 @@ function applySickLeave_(s, req) {
 }
 
 /** Apply an approved Correction request onto the Attendance sheet.
- *  If a record exists for EmployeeID+Date, update the corrected times (recomputing status);
- *  otherwise create a fresh record when both corrected times are provided. */
+ *  TimeStart corrects clock-in; TimeEnd corrects clock-out. Either side may be empty. */
 function applyCorrection_(s, req) {
   var date = fmtDateOnly(req.DateStart);
   var tStart = fmtTimeHHmm_(req.TimeStart);
   var tEnd = fmtTimeHHmm_(req.TimeEnd);
+  if (!tStart && !tEnd) throw new Error('Jam koreksi tidak valid.');
   var rec = readRowsByField_(SHEET.ATTENDANCE, 'EmployeeID', req.EmployeeID).filter(function (r) {
     return fmtDateOnly(r.Date) === date;
   })[0];
@@ -434,7 +452,7 @@ function applyCorrection_(s, req) {
         }
       }
     });
-  } else if (tStart && tEnd) {
+  } else {
     var shiftCode = getShiftCodeForDate_(req.EmployeeID, new Date(date)) || '';
     var shift = shiftCode ? findOneByField(SHEET.SHIFTS, 'Code', shiftCode) : null;
     var m = attendanceMetrics_(shift, tStart, tEnd);
@@ -444,9 +462,9 @@ function applyCorrection_(s, req) {
       Date: date,
       ShiftCode: shiftCode,
       CheckInTime: tStart,
-      CheckInLat: '', CheckInLng: '', CheckInGps: 'Valid',
+      CheckInLat: '', CheckInLng: '', CheckInGps: tStart ? 'Valid' : '',
       CheckOutTime: tEnd,
-      CheckOutLat: '', CheckOutLng: '', CheckOutGps: 'Valid',
+      CheckOutLat: '', CheckOutLng: '', CheckOutGps: tEnd ? 'Valid' : '',
       Status: m.status,
       LateMin: m.lateMin,
       EarlyMin: m.earlyMin
@@ -455,8 +473,8 @@ function applyCorrection_(s, req) {
     var head2 = headers_(sh2);
     var newRow = sh2.getLastRow();
     var ciIdx = head2.indexOf('CheckInTime'), coIdx = head2.indexOf('CheckOutTime');
-    if (ciIdx !== -1) writeTextSafe_(sh2, newRow, ciIdx + 1, tStart);
-    if (coIdx !== -1) writeTextSafe_(sh2, newRow, coIdx + 1, tEnd);
+    if (tStart && ciIdx !== -1) writeTextSafe_(sh2, newRow, ciIdx + 1, tStart);
+    if (tEnd && coIdx !== -1) writeTextSafe_(sh2, newRow, coIdx + 1, tEnd);
   }
   logAudit_(s, 'APPLY_CORRECTION', req.RequestID + ' @ ' + date);
 }
@@ -588,18 +606,20 @@ function backfillAttendanceFromRequests(token, opts) {
   return { ok: true, dryRun: dryRun, totalFound: candidates.length, toProcess: toProcess.length, succeeded: succeeded, failed: failed, skipped: skipped, details: details };
 }
 
-function rejectRequest(token, requestId, notes) {
+function rejectRequest(token, requestId, rejectionReason) {
   var s = requireRole(token, ['Administrator', 'Manager']);
+  rejectionReason = requireString_(rejectionReason, 'Alasan penolakan', 500);
   return withScriptLock_(function() {
+    ensureHeaders_(SHEET.REQUESTS, SHEET_HEADERS.Requests);
     var req = findOneByField(SHEET.REQUESTS, 'RequestID', requestId);
     if (!req) throw new Error('Pengajuan tidak ditemukan.');
     if (req.Status !== 'Pending') return { ok: true }; // idempotent
     var ok = updateRowByField(SHEET.REQUESTS, 'RequestID', requestId, {
-      Status: 'Rejected', ApprovedBy: s.fullName, ApprovedAt: nowIso(), Notes: notes || ''
+      Status: 'Rejected', ApprovedBy: s.fullName, ApprovedAt: nowIso(), RejectionReason: rejectionReason
     });
     if (!ok) throw new Error('Pengajuan tidak ditemukan.');
     if (req) {
-      notifyEmployees_([req.EmployeeID], 'Request Ditolak', 'Pengajuan ' + requestTypeLabel_(req.Type) + ' Anda ditolak.' + (notes ? ' (' + String(notes).substring(0, 120) + ')' : ''), 'requests', { tag: 'req-' + req.RequestID });
+      notifyEmployees_([req.EmployeeID], 'Request Ditolak', 'Pengajuan ' + requestTypeLabel_(req.Type) + ' Anda ditolak. (' + rejectionReason.substring(0, 120) + ')', 'requests', { tag: 'req-' + req.RequestID });
     }
     logAudit_(s, 'REJECT_REQUEST', requestId);
     return { ok: true };

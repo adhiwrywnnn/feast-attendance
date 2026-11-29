@@ -9,14 +9,16 @@
  *   A duplicate INSERT fails on the primary key, which is the concurrency
  *   control — not an in-memory flag, which evaporates with the isolate.
  *
- * No job in this scaffold performs business work. Phase 5 implements
- * auto-fill, reminders and retention. What exists now is the durable
- * bookkeeping, so the ledger is already correct when those land.
+ * The durable bookkeeping is active for every job. Retention primitives live
+ * in `jobs/retention.mjs`, but the scheduler keeps their entries gated until
+ * the R2 binding, audit archive destination, and remaining job policies are
+ * explicitly configured in a non-production environment.
  */
 
 import { hasDatabase, all as dbAll, first, transaction } from '../platform/db.mjs';
 import { utcNowIso } from '../platform/clock.mjs';
 import { randomId } from '../platform/http.mjs';
+import { purgeExpiredGps, sweepExpiredFiles } from './retention.mjs';
 
 /**
  * Job catalogue. `scopes` decides the lock seed:
@@ -41,7 +43,7 @@ export const JOBS = [
     name: 'file_retention',
     scopes: 'day',
     implemented: false,
-    description: 'Delete expired file_objects per the approved retention policy. Phase 5.',
+    description: 'Delete approved expired file_objects when the explicit non-production flag and R2 cleanup are configured.',
   },
   {
     name: 'expired_session_cleanup',
@@ -59,6 +61,35 @@ export const JOBS = [
 
 const JOB_BY_NAME = new Map(JOBS.map((job) => [job.name, job]));
 const JOB_LOCK_TTL_MS = 30 * 60 * 1000;
+
+function retentionJobsEnabled(env) {
+  const environment = String(env?.ENVIRONMENT || '').toLowerCase();
+  return new Set(['development', 'local', 'test', 'staging']).has(environment)
+    && String(env?.ENABLE_RETENTION_JOBS || '').toLowerCase() === 'true';
+}
+
+/**
+ * Execute only the retention operations whose policy is approved. The flag is
+ * deliberately opt-in and production is always refused; audit archiving
+ * remains a separate operation until its durable archive destination is set.
+ */
+export async function runRetentionMaintenance(env, now = new Date()) {
+  if (!retentionJobsEnabled(env)) {
+    return { enabled: false, reason: 'retention_disabled', processed: 0, skipped: 0, failed: 0 };
+  }
+  const files = await sweepExpiredFiles(env, { now });
+  const gps = await purgeExpiredGps(env, { now });
+  const reasons = [files.reason, gps.reason].filter(Boolean);
+  return {
+    enabled: true,
+    reason: reasons[0] || null,
+    processed: Number(files.processed || 0) + Number(gps.processed || 0),
+    skipped: Number(files.skipped || 0) + Number(gps.skipped || 0),
+    failed: Number(files.failed || 0) + Number(gps.failed || 0),
+    files,
+    gps,
+  };
+}
 
 /**
  * Claim a job run. Returns { claimed: false } when another isolate already
@@ -166,6 +197,21 @@ export async function runScheduledTick(env, ctx, now = new Date()) {
       if (!claim.claimed) {
         results.push({ job: job.name, status: 'skipped', reason: claim.reason });
         ctx.logger.info('job_skipped', { job_name: job.name, job_run_id: claim.jobRunId });
+        continue;
+      }
+
+      if (job.name === 'file_retention' && retentionJobsEnabled(env)) {
+        const outcome = await runRetentionMaintenance(env, now);
+        const status = outcome.reason ? 'skipped' : 'succeeded';
+        await completeJob(env, {
+          jobRunId: claim.jobRunId,
+          lockKey: claim.lockKey,
+          status,
+          counts: outcome,
+          startedAt,
+        });
+        results.push({ job: job.name, status, reason: outcome.reason, counts: outcome });
+        ctx.logger.info('retention_job', { job_name: job.name, job_run_id: claim.jobRunId, status });
         continue;
       }
 

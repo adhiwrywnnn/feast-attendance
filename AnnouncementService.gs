@@ -274,10 +274,5 @@ function notifyAnnouncement_(ann) {
   try { res = notify_(subs, ann.Title, snippet, 'announcement', {tag:'ann-'+ann.AnnouncementID}); } catch(e) { res = {ok:false, error:e.message}; }
   if (!res) res = {ok:false, reason:'no result'};
   res.targetCount = subs.length;
-  try {
-    var parsed = res && res.body ? JSON.parse(res.body) : null;
-    if (parsed && parsed.total !== undefined) res.total = parsed.total;
-    if (parsed && parsed.sent !== undefined) res.sent = parsed.sent;
-  } catch(e) {}
   return res;
 }

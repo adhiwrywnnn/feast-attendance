@@ -16,6 +16,9 @@ import {
 import {
   handleQueueBatch, messageKindOf, deliveryDedupeKey, MESSAGE_KINDS,
 } from '../../src/jobs/queue.mjs';
+import {
+  sweepExpiredFiles, purgeExpiredGps, archiveExpiredAuditEvents,
+} from '../../src/jobs/retention.mjs';
 import { createLogger } from '../../src/platform/logger.mjs';
 import { freshDatabase, cleanupTempDirs } from '../helpers.mjs';
 
@@ -239,6 +242,126 @@ test('an absent D1 binding is handled without throwing', async () => {
   } finally {
     ctx.restore();
   }
+});
+
+test('retention sweep deletes expired files but skips legal-held objects', async () => {
+  const db = freshDatabase();
+  db.exec(`
+    INSERT INTO employees (id, legacy_id, employee_number, full_name, is_active, created_at, updated_at)
+    VALUES ('emp_ret', 'EMP-RET', 'FU-RET', 'Retention Employee', 1, '2026-01-01', '2026-01-01');
+    INSERT INTO file_objects
+      (id, purpose, bucket_name, object_key, content_type, byte_size, state, owner_employee_id, expires_at, created_at, updated_at)
+    VALUES ('file_expired', 'attendance_checkin', 'bucket', 'attendance/expired.jpg', 'image/jpeg', 10, 'active', 'emp_ret', '2026-01-01T00:00:00.000Z', '2026-01-01', '2026-01-01'),
+           ('file_held', 'attendance_checkout', 'bucket', 'attendance/held.jpg', 'image/jpeg', 10, 'active', 'emp_ret', '2026-01-01T00:00:00.000Z', '2026-01-01', '2026-01-01');
+    INSERT INTO users
+      (id, username_normalized, username_display, full_name, role, is_active, password_version, created_at, updated_at)
+    VALUES ('admin_ret', 'admin-ret', 'admin-ret', 'Retention Admin', 'Administrator', 1, 1, '2026-01-01', '2026-01-01');
+    INSERT INTO legal_holds
+      (id, target_type, target_id, reason, placed_by_user_id, placed_at, created_at, updated_at)
+    VALUES ('hold_file', 'file_object', 'file_held', 'case', 'admin_ret', '2026-01-01', '2026-01-01', '2026-01-01');
+  `);
+  const deleted = [];
+  const env = fakeEnv(db, { FILES: { async delete(key) { deleted.push(key); } } });
+  const result = await sweepExpiredFiles(env, { now: new Date('2026-02-01T00:00:00.000Z') });
+  assert.deepEqual(result, { processed: 1, skipped: 0, failed: 0 });
+  assert.deepEqual(deleted, ['attendance/expired.jpg']);
+  assert.equal(db.prepare('SELECT state FROM file_objects WHERE id = ?').get('file_expired').state, 'deleted');
+  assert.equal(db.prepare('SELECT state FROM file_objects WHERE id = ?').get('file_held').state, 'active');
+  db.close();
+});
+
+test('scheduled retention stays gated and runs file/GPS cleanup only when explicitly enabled', async () => {
+  const db = freshDatabase();
+  db.exec(`
+    INSERT INTO employees (id, legacy_id, employee_number, full_name, is_active, created_at, updated_at)
+    VALUES ('emp_sched_ret', 'EMP-SCHED-RET', 'FU-SCHED-RET', 'Scheduled Retention Employee', 1, '2026-01-01', '2026-01-01');
+    INSERT INTO file_objects
+      (id, purpose, bucket_name, object_key, content_type, byte_size, state, owner_employee_id, expires_at, created_at, updated_at)
+    VALUES ('file_sched_ret', 'attendance_checkin', 'bucket', 'attendance/scheduled.jpg', 'image/jpeg', 10, 'active', 'emp_sched_ret', '2026-01-01T00:00:00.000Z', '2026-01-01', '2026-01-01');
+  `);
+  const deleted = [];
+  const env = fakeEnv(db, {
+    ENABLE_RETENTION_JOBS: 'true',
+    FILES: { async delete(key) { deleted.push(key); } },
+  });
+  const ctx = quietCtx();
+  try {
+    const results = await runScheduledTick(env, ctx, new Date('2026-02-01T00:00:00.000Z'));
+    const retention = results.find((result) => result.job === 'file_retention');
+    assert.equal(retention?.status, 'succeeded');
+    assert.equal(retention?.counts.processed, 1);
+    assert.deepEqual(deleted, ['attendance/scheduled.jpg']);
+    assert.equal(db.prepare('SELECT state FROM file_objects WHERE id = ?').get('file_sched_ret').state, 'deleted');
+  } finally {
+    ctx.restore();
+    db.close();
+  }
+});
+
+test('scheduled retention refuses unknown environments even with the opt-in flag', async () => {
+  const db = freshDatabase();
+  const env = fakeEnv(db, {
+    ENVIRONMENT: 'unknown',
+    ENABLE_RETENTION_JOBS: 'true',
+    FILES: { async delete() {} },
+  });
+  const ctx = quietCtx();
+  try {
+    const results = await runScheduledTick(env, ctx, new Date('2026-02-01T00:00:00.000Z'));
+    const retention = results.find((result) => result.job === 'file_retention');
+    assert.equal(retention?.status, 'skipped');
+    assert.equal(retention?.reason, 'not_implemented');
+  } finally {
+    ctx.restore();
+    db.close();
+  }
+});
+
+test('GPS purge clears precise fields and leaves a legal-held attendance record untouched', async () => {
+  const db = freshDatabase();
+  db.exec(`
+    INSERT INTO employees (id, legacy_id, employee_number, full_name, is_active, created_at, updated_at)
+    VALUES ('emp_gps', 'EMP-GPS', 'FU-GPS', 'GPS Employee', 1, '2026-01-01', '2026-01-01');
+    INSERT INTO users
+      (id, username_normalized, username_display, full_name, role, is_active, password_version, created_at, updated_at)
+    VALUES ('admin_gps', 'admin-gps', 'admin-gps', 'GPS Admin', 'Administrator', 1, 1, '2026-01-01', '2026-01-01');
+    INSERT INTO attendance_records
+      (id, employee_id, work_date, checkin_lat, checkin_lng, checkout_lat, checkout_lng,
+       gps_expires_at, record_origin, created_at, updated_at)
+    VALUES ('att_purge', 'emp_gps', '2026-01-01', -8.83, 115.08, -8.84, 115.09,
+            '2026-02-01T00:00:00.000Z', 'migration', '2026-01-01', '2026-01-01'),
+           ('att_hold', 'emp_gps', '2026-01-02', -8.83, 115.08, NULL, NULL,
+            '2026-02-01T00:00:00.000Z', 'migration', '2026-01-01', '2026-01-01');
+    INSERT INTO legal_holds
+      (id, target_type, target_id, reason, placed_by_user_id, placed_at, created_at, updated_at)
+    VALUES ('hold_att', 'attendance_record', 'att_hold', 'case', 'admin_gps', '2026-01-01', '2026-01-01', '2026-01-01');
+  `);
+  const env = fakeEnv(db);
+  const result = await purgeExpiredGps(env, { now: new Date('2026-02-02T00:00:00.000Z') });
+  assert.deepEqual(result, { processed: 1, skipped: 0 });
+  const purged = db.prepare('SELECT checkin_lat, checkout_lng, gps_purged_at FROM attendance_records WHERE id = ?').get('att_purge');
+  assert.equal(purged.checkin_lat, null);
+  assert.equal(purged.checkout_lng, null);
+  assert.ok(purged.gps_purged_at);
+  assert.equal(db.prepare('SELECT checkin_lat FROM attendance_records WHERE id = ?').get('att_hold').checkin_lat, -8.83);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE action = 'GPS_PURGED'").get().n, 1);
+  db.close();
+});
+
+test('audit archive requires an explicit target and never deletes source events', async () => {
+  const db = freshDatabase();
+  db.exec(`
+    INSERT INTO audit_events (id, occurred_at, action, target_type, target_id, summary, created_at)
+    VALUES ('audit_old', '2020-01-01T00:00:00.000Z', 'TEST', 'employee', 'emp', 'old', '2020-01-01'),
+           ('audit_fresh', '2026-01-01T00:00:00.000Z', 'TEST', 'employee', 'emp', 'fresh', '2026-01-01');
+  `);
+  const noTarget = await archiveExpiredAuditEvents(fakeEnv(db), { now: new Date('2026-10-01T00:00:00.000Z') });
+  assert.equal(noTarget.reason, 'archive_target_unconfigured');
+  const result = await archiveExpiredAuditEvents(fakeEnv(db, { AUDIT_ARCHIVE_PREFIX: 'r2/audit' }), { now: new Date('2026-10-01T00:00:00.000Z') });
+  assert.equal(result.processed, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_event_archives').get().n, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_events').get().n, 2);
+  db.close();
 });
 
 // --- queue -------------------------------------------------------------

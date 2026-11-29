@@ -6,7 +6,18 @@
     const AuthService = {
       login(username, password) { return authLogin_(username, password); },
       loginWithDashboard(username, password) { return gasCall('loginWithDashboard', username, password); },
-      logout() { return gasCall('logout', GAS_TOKEN); },
+      logout() {
+        if (typeof google !== 'undefined' && google.script && google.script.run) return gasCall('logout', GAS_TOKEN);
+        const csrf = document.cookie.split(';').map(p => p.trim()).find(p => p.startsWith('feast_csrf='));
+        return fetch('/api/auth/logout', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrf ? csrf.slice('feast_csrf='.length) : '' }
+        }).then(async res => {
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || 'Logout gagal.');
+          return data.result;
+        });
+      },
       changePassword(currentPassword, newPassword) { return gasCall('changePassword', GAS_TOKEN, currentPassword, newPassword); },
       changeUsername(newUsername) { return gasCall('changeUsername', GAS_TOKEN, newUsername); },
       updateProfilePhoto(photoDataUri) { return gasCall('updateProfilePhoto', GAS_TOKEN, photoDataUri); },
@@ -23,11 +34,11 @@
       locationConfig() { return cachedCall('cfg:loc', 60000, () => gasCall('getLocationConfig', GAS_TOKEN)); }
     };
     const EmployeeService = {
-      list() { return refreshEmployeeCache(); },
-      add(data) { return gasCall('addEmployee', GAS_TOKEN, data).then(r => { cacheBust('dashboard'); return r; }); },
-      update(id, patch) { return gasCall('updateEmployee', GAS_TOKEN, id, patch).then(r => { cacheBust('dashboard'); return r; }); },
-      deactivate(id) { return gasCall('deactivateEmployee', GAS_TOKEN, id).then(r => { cacheBust('dashboard'); return r; }); },
-      bulkImport(rows) { return gasCall('bulkImportEmployees', GAS_TOKEN, rows).then(r => { cacheBust('dashboard'); return r; }); }
+      list() { return cachedSessionReadCall_('emp:list', 30000, refreshEmployeeCache); },
+      add(data) { return gasCall('addEmployee', GAS_TOKEN, data).then(r => { invalidateEmployeeDirectoryCache_(); cacheBust('dashboard'); return r; }); },
+      update(id, patch) { return gasCall('updateEmployee', GAS_TOKEN, id, patch).then(r => { invalidateEmployeeDirectoryCache_(); cacheBust('dashboard'); return r; }); },
+      deactivate(id) { return gasCall('deactivateEmployee', GAS_TOKEN, id).then(r => { invalidateEmployeeDirectoryCache_(); cacheBust('dashboard'); return r; }); },
+      bulkImport(rows) { return gasCall('bulkImportEmployees', GAS_TOKEN, rows).then(r => { invalidateEmployeeDirectoryCache_(); cacheBust('dashboard'); return r; }); }
     };
     const RosterService = {
       get(month, year) {
@@ -52,15 +63,15 @@
       create(payload) { return gasCall('createRequest', GAS_TOKEN, payload).then(r => { cacheBust('req:'); cacheBust('dashboard'); cacheBust('notifs'); cacheBust('leave:'); return r; }); },
       pendingApprovals() { return cachedCall('req:pending', 20000, () => gasCall('pendingApprovals', GAS_TOKEN).then(rows => rows.map(adaptRequestRow))); },
       approve(id) { return gasCall('approveRequest', GAS_TOKEN, id).then(r => { cacheBust('req:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
-      reject(id, notes) { return gasCall('rejectRequest', GAS_TOKEN, id, notes).then(r => { cacheBust('req:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
+      reject(id, rejectionReason) { return gasCall('rejectRequest', GAS_TOKEN, id, rejectionReason).then(r => { cacheBust('req:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
       getAttachment(id) { return gasCall('getRequestAttachment', GAS_TOKEN, id); },
       previewSwap(date, colleagueId) { return gasCall('previewShiftSwap', GAS_TOKEN, date, colleagueId); }
     };
     const PayrollService = {
-      history() { return cachedCall('pay:history', 30000, () => gasCall('listPayrollHistory', GAS_TOKEN).then(rows => rows.map(adaptPayrollRow))); },
+      history() { return cachedSessionReadCall_('pay:history', 30000, () => gasCall('listPayrollHistory', GAS_TOKEN).then(rows => rows.map(adaptPayrollRow))); },
       import(period, rows) { return gasCall('importPayroll', GAS_TOKEN, period, rows).then(r => { cacheBust('pay:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
       publish(id) { return gasCall('publishPayroll', GAS_TOKEN, id).then(r => { cacheBust('pay:'); cacheBust('dashboard'); cacheBust('notifs'); return r; }); },
-      myPayslips() { return cachedCall('pay:slips', 30000, () => gasCall('myPayslips', GAS_TOKEN).then(rows => rows.map(adaptPayslipRow))); },
+      myPayslips() { return cachedSessionReadCall_('pay:slips', 30000, () => gasCall('myPayslips', GAS_TOKEN).then(rows => rows.map(adaptPayslipRow))); },
       downloadPdf(id) { return gasCall('downloadPayslipPdf', GAS_TOKEN, id); },
       pdfData(id) { return gasCall('payslipPdfData', GAS_TOKEN, id); },
       pdfAssets() { return gasCall('payslipPdfAssets', GAS_TOKEN); },
@@ -130,10 +141,25 @@
       }
     };
     const DashboardService = {
+      prime(d) {
+        const scope = sessionReadCacheScope_();
+        if (!scope || !d || typeof d !== 'object') return;
+        return cachedSessionReadCall_('dashboard', 60000, () => {
+          if (scope === sessionReadCacheScope_() && Array.isArray(d.employees) && d.employees.length) {
+            try {
+              EMPLOYEE_CACHE = d.employees.map(adaptEmployee);
+              EMP_BY_ID = {};
+              EMPLOYEE_CACHE.forEach(e => EMP_BY_ID[e.id] = e);
+            } catch (e) {}
+          }
+          return d;
+        });
+      },
       get() {
-        return cachedCall('dashboard', 60000, () => {
+        const sessionScope = sessionReadCacheScope_();
+        return cachedSessionReadCall_('dashboard', 60000, () => {
           function hydrate(d) {
-            if (d && Array.isArray(d.employees) && d.employees.length) {
+            if (sessionScope && sessionScope === sessionReadCacheScope_() && d && Array.isArray(d.employees) && d.employees.length) {
               try {
                 EMPLOYEE_CACHE = d.employees.map(adaptEmployee);
                 EMP_BY_ID = {};
@@ -156,7 +182,7 @@
           });
         });
       },
-      getFull() { return cachedCall('dashboard_full', 60000, () => gasCall('getDashboardData', GAS_TOKEN)); },
+      getFull() { return cachedSessionReadCall_('dashboard:full', 60000, () => gasCall('getDashboardData', GAS_TOKEN)); },
       notifications() { return cachedCall('notifs', 15000, () => gasCall('getNotifications', GAS_TOKEN)); }
     };
     function timeAgo(iso) {

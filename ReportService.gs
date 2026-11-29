@@ -217,11 +217,17 @@ function attendanceAnalytics(token, period) {
   perfStampSheets_();
 
   try {
+    var autoFillCodeSet = null;
     var rows = cachedGetAll_(SHEET.ATTENDANCE).filter(function (r) {
       if (String(r.Date || '').indexOf(prefix) !== 0) return false;
       // Designated days (off/leave/on-call auto-filled rows) are excluded so the
       // analytics stay a pure measure of clock-in performance.
-      return !isAutoFillCode_(r.ShiftCode);
+      if (!autoFillCodeSet) {
+        autoFillCodeSet = Object.create(null);
+        autoFillCodes_().forEach(function (code) { autoFillCodeSet[code] = true; });
+      }
+      var shiftCode = String(r.ShiftCode || '').trim().toUpperCase();
+      return autoFillCodeSet[shiftCode] !== true;
     });
     enrichEmployeeNames_(rows);
 
@@ -326,15 +332,20 @@ function scheduledWorkHoursByEmp_(year, month) {
       dateList.push(new Date(dt));
     }
     var colMap = findDateColumns_(dateList);
+    var missingDates = dateList.filter(function (date) { return !colMap[fmtDateOnly(date)]; });
+    var archived = missingDates.length ? archivedRosterShifts_(missingDates) : {};
     var rosterRows = cachedEmployeeRows_();
     var offSet = {};
     OFF_SHIFT_CODES.forEach(function (c) { offSet[c] = true; });
     rosterRows.forEach(function (row) {
       var days = 0;
       dateList.forEach(function (d) {
-        var col = colMap[fmtDateOnly(d)];
-        if (!col) return;
-        var code = String((row.cells[col - 1] instanceof Date) ? fmtDateOnly(row.cells[col - 1]) : (row.cells[col - 1] || '')).trim().toUpperCase();
+        var key = fmtDateOnly(d);
+        var col = colMap[key];
+        var value = col
+          ? row.cells[col - 1]
+          : (archived[key] && archived[key][String(row.employeeId)]);
+        var code = String((value instanceof Date) ? fmtDateOnly(value) : (value || '')).trim().toUpperCase();
         if (!code || offSet[code]) return;
         days++;
       });

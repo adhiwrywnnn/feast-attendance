@@ -7,7 +7,7 @@
      at the hashed route (#/<route>). */
 'use strict';
 
-const VERSION = 'feast-v11';
+const VERSION = 'feast-v15';
 const APP_SHELL = [
   './',
   './index.html',
@@ -40,6 +40,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
+  if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return;
 
   if (req.mode === 'navigate') {
     e.respondWith(

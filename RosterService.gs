@@ -51,46 +51,68 @@ function getEmployeeRows_() {
 }
 
 var ROSTER_GRID_CACHE_TTL_SEC = 120;
-var ROSTER_GRID_CACHE_TIER2_KEY = 'roster_grid_tier2';
 function rosterGridCacheKey_() { return 'roster_grid'; }
 
 /** Drop the cached roster grid copy (called after any cell/column mutation). */
 function invalidateRosterGridCache_() {
   try { CacheService.getScriptCache().remove(rosterGridCacheKey_()); } catch (e) {}
-  try { PropertiesService.getScriptProperties().deleteProperty(ROSTER_GRID_CACHE_TIER2_KEY); } catch (e) {}
+}
+
+function readRosterGridCache_() {
+  try {
+    var hit = CacheService.getScriptCache().get(rosterGridCacheKey_());
+    if (hit) return { found: true, rows: JSON.parse(hit) };
+  } catch (e) {}
+  return { found: false };
 }
 
 /** getEmployeeRows_() with a short TTL — the wide grid is read for dashboard, per-employee
  *  lookups and the roster page, so caching it across calls in the same window is a big win. */
-function cachedEmployeeRows_() {
-  var cache = CacheService.getScriptCache();
-  var key = rosterGridCacheKey_();
-  var hit = cache.get(key);
-  if (hit) {
-    try { return JSON.parse(hit); } catch (e) {}
-  }
-  try {
-    var tier2Raw = PropertiesService.getScriptProperties().getProperty(ROSTER_GRID_CACHE_TIER2_KEY);
-    if (tier2Raw) {
-      var tier2 = JSON.parse(tier2Raw);
-      if (tier2 && tier2.exp && tier2.exp > Date.now() && Array.isArray(tier2.rows)) {
-        try { cache.put(key, JSON.stringify(tier2.rows), ROSTER_GRID_CACHE_TTL_SEC); } catch (e) {}
-        return tier2.rows;
-      }
-      try { PropertiesService.getScriptProperties().deleteProperty(ROSTER_GRID_CACHE_TIER2_KEY); } catch (e) {}
-    }
-  } catch (e) {}
+function cachedEmployeeRows_(cacheState) {
+  var cached = cacheState || readRosterGridCache_();
+  if (cached.found) return cached.rows;
   var rows = getEmployeeRows_().map(function (r) {
     return { name: r.name, employeeId: r.employeeId, rowNum: r.rowNum, cells: r.cells.map(function (v) { return toJsonSafe_(v); }) };
   });
-  try { cache.put(key, JSON.stringify(rows), ROSTER_GRID_CACHE_TTL_SEC); } catch (e) {}
-  var serialized = JSON.stringify(rows);
-  if (serialized.length < 80000) {
-    try {
-      PropertiesService.getScriptProperties().setProperty(ROSTER_GRID_CACHE_TIER2_KEY, JSON.stringify({ rows: rows, exp: Date.now() + ROSTER_GRID_CACHE_TTL_SEC * 1000 }));
-    } catch (e) {}
-  }
+  try { CacheService.getScriptCache().put(rosterGridCacheKey_(), JSON.stringify(rows), ROSTER_GRID_CACHE_TTL_SEC); } catch (e) {}
   return rows;
+}
+
+/** Cold Employee roster reads use only the matching row and this period's date columns. */
+function employeePeriodRosterRow_(employeeId, dateList, colMap, sh, lastRow) {
+  var cols = [];
+  dateList.forEach(function (date) {
+    var col = colMap[fmtDateOnly(date)];
+    if (col) cols.push(col);
+  });
+  if (!cols.length || lastRow < 3 || !employeeId) return null;
+
+  var ids = sh.getRange(3, 2, lastRow - 2, 1).getValues();
+  var rowNum = 0;
+  for (var i = 0; i < ids.length; i++) {
+    if (ids[i][0] && String(ids[i][0]) === String(employeeId)) rowNum = i + 3;
+  }
+  if (!rowNum) return null;
+
+  cols.sort(function (a, b) { return a - b; });
+  var groups = [];
+  cols.forEach(function (col) {
+    var last = groups[groups.length - 1];
+    if (last && col === last.end + 1) last.end = col;
+    else groups.push({ start: col, end: col });
+  });
+
+  var cells = [];
+  // Bound range calls for unusual, non-chronological date columns; still read one row only.
+  if (groups.length > 4) {
+    cells = sh.getRange(rowNum, 1, 1, sh.getLastColumn()).getValues()[0].map(function (value) { return toJsonSafe_(value); });
+  } else {
+    groups.forEach(function (group) {
+      var values = sh.getRange(rowNum, group.start, 1, group.end - group.start + 1).getValues()[0];
+      values.forEach(function (value, i) { cells[group.start + i - 1] = toJsonSafe_(value); });
+    });
+  }
+  return { employeeId: employeeId, rowNum: rowNum, cells: cells };
 }
 
 /** Finds an employee's row, creating one at the bottom if it doesn't exist yet. */
@@ -105,11 +127,33 @@ function ensureEmployeeRow_(employeeId, fullName) {
 }
 
 /** Single-cell lookup, used by AttendanceService/EmployeeService for "today's shift". */
-function getShiftCodeForDate_(employeeId, date) {  var col = findDateColumns_([date])[fmtDateOnly(date)];
-  if (!col) return null;
+function getShiftCodeForDate_(employeeId, date) {
+  var dateKey = fmtDateOnly(date);
+  var col = findDateColumns_([date])[dateKey];
+  if (!col) {
+    var archived = archivedRosterShifts_([date]);
+    return (archived[dateKey] && archived[dateKey][String(employeeId)]) || null;
+  }
   var row = cachedEmployeeRows_().filter(function (r) { return r.employeeId === employeeId; })[0];
   if (!row) return null;
   return row.cells[col - 1] || null;
+}
+
+/** Read archived shifts only for requested dates; active Roster cells remain authoritative. */
+function archivedRosterShifts_(dateList) {
+  var wanted = Object.create(null);
+  dateList.forEach(function (date) { wanted[fmtDateOnly(date)] = true; });
+  var result = Object.create(null);
+  try {
+    cachedGetAll_('ROSTER_ARCHIVE').forEach(function (row) {
+      var date = fmtDateOnly(row.Date);
+      var employeeId = String(row.EmployeeID || '').trim();
+      if (!wanted[date] || !employeeId || row.ShiftCode === '' || row.ShiftCode === null || row.ShiftCode === undefined) return;
+      if (!result[date]) result[date] = Object.create(null);
+      if (result[date][employeeId] === undefined) result[date][employeeId] = row.ShiftCode;
+    });
+  } catch (e) {}
+  return result;
 }
 
 function getRoster(token, month, year) {
@@ -129,9 +173,31 @@ function getRoster(token, month, year) {
   var employees = cachedGetAll_(SHEET.EMPLOYEES).filter(function (e) { return e.Active; });
   if (s.role === 'Employee') employees = employees.filter(function (e) { return e.EmployeeID === s.employeeId; });
 
-  var rosterRows = cachedEmployeeRows_();
   var rowByEmpId = {};
-  rosterRows.forEach(function (r) { rowByEmpId[r.employeeId] = r; });
+  var rosterRows;
+  if (s.role === 'Employee' && employees.length) {
+    var cacheState = readRosterGridCache_();
+    if (cacheState.found) {
+      rosterRows = cacheState.rows;
+    } else {
+      var rosterSheet = sheet_(SHEET.ROSTER);
+      var rosterLastRow = rosterSheet.getLastRow();
+      if (rosterLastRow > 3) {
+        var employeeId = employees[0].EmployeeID;
+        var employeeRow = employeePeriodRosterRow_(employeeId, dateList, colMap, rosterSheet, rosterLastRow);
+        if (employeeRow) rowByEmpId[employeeId] = employeeRow;
+      } else {
+        rosterRows = cachedEmployeeRows_(cacheState);
+      }
+    }
+  } else {
+    rosterRows = cachedEmployeeRows_();
+  }
+  if (rosterRows !== undefined) rosterRows.forEach(function (r) { rowByEmpId[r.employeeId] = r; });
+
+  var archived = {};
+  var missingDates = dateList.filter(function (date) { return !colMap[fmtDateOnly(date)]; });
+  if (missingDates.length) archived = archivedRosterShifts_(missingDates);
 
   var daysInPeriod = dateList.length;
   perfStampSheets_();
@@ -141,7 +207,9 @@ function getRoster(token, month, year) {
     for (var i = 0; i < daysInPeriod; i++) {
       var key = fmtDateOnly(dateList[i]);
       var col = colMap[key];
-      var val = (rrow && col) ? (rrow.cells[col - 1] || '') : '';
+      var val = col
+        ? ((rrow && rrow.cells[col - 1]) || '')
+        : ((archived[key] && archived[key][String(emp.EmployeeID)]) || '');
       days[i + 1] = (val instanceof Date) ? fmtDateOnly(val) : String(val);
     }
     return {
@@ -193,39 +261,152 @@ function setShift(token, employeeId, dateStr, shiftCode) {
  *  rows: [{ empNum, shifts: { 'yyyy-MM-dd': code } }] — dates outside the period are ignored.
  *  EmployeeID is matched first, then EmployeeNumber. Unknown employees are reported as skipped. */
 function importRoster(token, period, rows) {
-  var s = requireRole(token, ['Administrator', 'Manager']);
-  var pm = /^(\d{4})-(\d{2})$/.exec(String(period || ''));
-  if (!pm) throw new Error('Periode tidak valid.');
-  var year = Number(pm[1]), month = Number(pm[2]);
-  var inRange = {};
-  for (var dt = new Date(year, month - 2, 26); dt.getTime() <= new Date(year, month - 1, 25).getTime(); dt.setDate(dt.getDate() + 1)) {
-    inRange[fmtDateOnly(dt)] = true;
-  }
-  if (!rows || !rows.length) throw new Error('Tidak ada baris untuk diimport.');
+  return withScriptLock_(function () {
+    var s = requireRole(token, ['Administrator', 'Manager']);
+    var pm = /^(\d{4})-(\d{2})$/.exec(String(period || ''));
+    if (!pm) throw new Error('Periode tidak valid.');
+    var year = Number(pm[1]), month = Number(pm[2]);
+    if (month < 1 || month > 12) throw new Error('Periode tidak valid.');
+    if (!rows || !rows.length) throw new Error('Tidak ada baris untuk diimport.');
 
-  var cells = 0, employees = 0, skipped = [];
-  rows.forEach(function (row) {
-    var empNum = String((row && row.empNum) || '').trim();
-    if (!empNum) return;
-    var emp = findOneByField(SHEET.EMPLOYEES, 'EmployeeID', empNum) || findOneByField(SHEET.EMPLOYEES, 'EmployeeNumber', empNum);
-    if (!emp) { skipped.push(empNum); return; }
-    var rowNum = ensureEmployeeRow_(emp.EmployeeID, emp.FullName);
-    var keys = (row.shifts) ? Object.keys(row.shifts) : [];
-    keys.forEach(function (dateStr) {
-      if (!inRange[dateStr]) return;
-      var code = String(row.shifts[dateStr]).trim().toUpperCase();
-      if (!code) return;
-      if (!isSafeShiftCode_(code)) { skipped.push(empNum + '@' + dateStr + ' (kode tidak valid)'); return; }
-      var col = ensureDateColumns_([new Date(dateStr)])[dateStr];
-      sheet_(SHEET.ROSTER).getRange(rowNum, col).setValue(code);
-      cells++;
+    var dateList = [];
+    var inRange = {};
+    for (var dt = new Date(year, month - 2, 26); dt.getTime() <= new Date(year, month - 1, 25).getTime(); dt.setDate(dt.getDate() + 1)) {
+      var date = new Date(dt);
+      var dateKey = fmtDateOnly(date);
+      dateList.push(date);
+      inRange[dateKey] = true;
+    }
+
+    var employeesById = Object.create(null);
+    var employeesByNumber = Object.create(null);
+    getAll(SHEET.EMPLOYEES).forEach(function (emp) {
+      var idKey = '$' + String(emp.EmployeeID || '').trim();
+      var numberKey = '$' + String(emp.EmployeeNumber || '').trim();
+      if (idKey !== '$' && !employeesById[idKey]) employeesById[idKey] = emp;
+      if (numberKey !== '$' && !employeesByNumber[numberKey]) employeesByNumber[numberKey] = emp;
     });
-    employees++;
+
+    var cells = 0, employees = 0, skipped = [];
+    var importedByEmployee = Object.create(null);
+    rows.forEach(function (row) {
+      var empNum = String((row && row.empNum) || '').trim();
+      if (!empNum) return;
+      var emp = employeesById['$' + empNum] || employeesByNumber['$' + empNum];
+      if (!emp) { skipped.push(empNum); return; }
+
+      var employeeKey = '$' + String(emp.EmployeeID);
+      if (!importedByEmployee[employeeKey]) importedByEmployee[employeeKey] = { employee: emp, shifts: Object.create(null) };
+      var shifts = row.shifts || {};
+      Object.keys(shifts).forEach(function (dateStr) {
+        if (!inRange[dateStr]) return;
+        var code = String(shifts[dateStr]).trim().toUpperCase();
+        if (!code) return;
+        if (!isSafeShiftCode_(code)) { skipped.push(empNum + '@' + dateStr + ' (kode tidak valid)'); return; }
+        importedByEmployee[employeeKey].shifts[dateStr] = code;
+        cells++;
+      });
+      employees++;
+    });
+    if (!employees) throw new Error('Tidak ada karyawan valid untuk diimport.');
+    if (!cells) throw new Error('Tidak ada sel shift valid untuk periode ini; roster lama tidak diubah.');
+
+    var sh = sheet_(SHEET.ROSTER);
+    var lastRow = sh.getLastRow();
+    var lastCol = sh.getLastColumn();
+    var headerRow = lastCol >= 3 ? sh.getRange(1, 3, 1, lastCol - 2).getValues()[0] : [];
+    var rosterRows = getEmployeeRows_();
+    archiveRosterGrid_(headerRow, rosterRows);
+
+    var rowByEmployee = Object.create(null);
+    rosterRows.forEach(function (rosterRow) {
+      var key = '$' + String(rosterRow.employeeId);
+      if (!rowByEmployee[key]) rowByEmployee[key] = rosterRow.rowNum;
+    });
+
+    var newRosterRows = [];
+    var nextRow = Math.max(lastRow + 1, 3);
+    Object.keys(importedByEmployee).forEach(function (key) {
+      if (rowByEmployee[key]) return;
+      var emp = importedByEmployee[key].employee;
+      rowByEmployee[key] = nextRow++;
+      newRosterRows.push([emp.FullName || '', emp.EmployeeID]);
+      rosterRows.push({ employeeId: emp.EmployeeID, rowNum: rowByEmployee[key] });
+    });
+    if (newRosterRows.length) {
+      sh.getRange(nextRow - newRosterRows.length, 1, newRosterRows.length, 2).setValues(newRosterRows);
+    }
+
+    if (lastRow >= 1 && lastCol >= 3) sh.getRange(1, 3, lastRow, lastCol - 2).clearContent();
+    var requiredLastCol = 2 + dateList.length;
+    var maxColumns = sh.getMaxColumns();
+    if (maxColumns < requiredLastCol) sh.insertColumnsAfter(maxColumns, requiredLastCol - maxColumns);
+
+    var weekdays = dateList.map(function (date) { return Utilities.formatDate(date, tz_(), 'EEE'); });
+    sh.getRange(1, 3, 2, dateList.length).setValues([dateList, weekdays]);
+    sh.getRange(1, 3, 1, dateList.length).setNumberFormat('dd-mmm-yy');
+
+    var finalRow = Math.max(lastRow, nextRow - 1, 2);
+    var grid = [];
+    for (var rowNum = 3; rowNum <= finalRow; rowNum++) grid.push(Array(dateList.length).fill(''));
+    rosterRows.forEach(function (rosterRow) {
+      var imported = importedByEmployee['$' + String(rosterRow.employeeId)];
+      if (!imported) return;
+      var target = grid[rosterRow.rowNum - 3];
+      if (!target) return;
+      dateList.forEach(function (date, i) {
+        target[i] = imported.shifts[fmtDateOnly(date)] || '';
+      });
+    });
+    if (grid.length) sh.getRange(3, 3, grid.length, dateList.length).setValues(grid);
+
+    invalidateRosterGridCache_();
+    archiveOldRosterColumns_();
+    logAudit_(s, 'IMPORT_ROSTER', period + ' (' + cells + ' sel, ' + employees + ' karyawan)');
+    return { ok: true, cells: cells, employees: employees, skipped: skipped };
   });
-  invalidateRosterGridCache_();
-  archiveOldRosterColumns_();
-  logAudit_(s, 'IMPORT_ROSTER', period + ' (' + cells + ' sel, ' + employees + ' karyawan)');
-  return { ok: true, cells: cells, employees: employees, skipped: skipped };
+}
+
+/** Preserve the previous schedule before a full-period import reuses columns C onward. */
+function archiveRosterGrid_(headerRow, rosterRows) {
+  var entries = [];
+  headerRow.forEach(function (header, i) {
+    if (!header) return;
+    var date = fmtDateOnly(header);
+    rosterRows.forEach(function (rosterRow) {
+      var value = rosterRow.cells[i + 2];
+      if (value === '' || value === null || value === undefined) return;
+      entries.push([date, String(rosterRow.employeeId), (value instanceof Date) ? fmtDateOnly(value) : String(value)]);
+    });
+  });
+  if (!entries.length) return 0;
+
+  var ss = ss_();
+  var archive = ss.getSheetByName('ROSTER_ARCHIVE');
+  if (!archive) archive = ss.insertSheet('ROSTER_ARCHIVE');
+  var lastRow = archive.getLastRow();
+  if (!lastRow) {
+    archive.getRange(1, 1, 1, 3).setValues([['Date', 'EmployeeID', 'ShiftCode']]);
+    lastRow = 1;
+  }
+
+  var seen = Object.create(null);
+  if (lastRow > 1) {
+    archive.getRange(2, 1, lastRow - 1, 3).getValues().forEach(function (row) {
+      seen['$' + fmtDateOnly(row[0]) + '|' + String(row[1])] = true;
+    });
+  }
+  var pending = entries.filter(function (row) {
+    var key = '$' + row[0] + '|' + row[1];
+    if (seen[key]) return false;
+    seen[key] = true;
+    return true;
+  });
+  if (pending.length) {
+    archive.getRange(lastRow + 1, 1, pending.length, 3).setValues(pending);
+    try { invalidateSheetCache_('ROSTER_ARCHIVE'); } catch (e) {}
+  }
+  return pending.length;
 }
 
 /** Publish is informational only in the wide-grid model (no per-cell lock) — tracked in RosterMeta.
@@ -252,9 +433,14 @@ function publishRoster(token, month, year) {
 function getTodayRosterMap(token) {
   requireSession(token);
   var today = new Date();
-  var col = findDateColumns_([today])[fmtDateOnly(today)];
+  var todayKey = fmtDateOnly(today);
+  var col = findDateColumns_([today])[todayKey];
   var map = {};
-  if (!col) return map;
+  if (!col) {
+    var archived = archivedRosterShifts_([today])[todayKey] || {};
+    Object.keys(archived).forEach(function (employeeId) { map[employeeId] = String(archived[employeeId]); });
+    return map;
+  }
   var sh = sheet_(SHEET.ROSTER);
   var lastRow = sh.getLastRow();
   if (lastRow < 3) return map;
@@ -319,6 +505,7 @@ function archiveOldRosterColumns_() {
   if (out.length) {
     var startRow = archive.getLastRow() + 1;
     archive.getRange(startRow, 1, out.length, 3).setValues(out);
+    try { invalidateSheetCache_('ROSTER_ARCHIVE'); } catch (e) {}
   }
 
   // Date columns are appended in order, so the oldest form one contiguous block (3..maxOldCol).

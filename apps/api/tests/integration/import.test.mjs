@@ -214,6 +214,21 @@ test('payroll run totals are derived from the imported payslips', () => {
   db.close();
 });
 
+test('payroll import preserves the legacy ImportedBy snapshot for history display', () => {
+  const { db } = importFixture(CLEAN_FIXTURE_DIR);
+  const rows = db.prepare(`
+    SELECT legacy_id, imported_by_label
+      FROM payroll_runs
+     ORDER BY period_key
+  `).all();
+
+  assert.deepEqual(rows.map((row) => [row.legacy_id, row.imported_by_label]), [
+    ['PR-00000001', 'Payroll Synthetic'],
+    ['PR-00000002', 'Payroll Synthetic'],
+  ]);
+  db.close();
+});
+
 test('money is stored in integer cents', () => {
   const { db } = importFixture(CLEAN_FIXTURE_DIR);
   const nonInteger = db.prepare(

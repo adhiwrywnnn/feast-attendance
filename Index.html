@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Feast Attendance System</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preload" as="style"
     href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap"
     onload="this.onload=null;this.rel='stylesheet'" crossorigin>
@@ -28,31 +29,31 @@
   <!-- =========================================================
      LOGIN SCREEN
      ========================================================= -->
-  <div id="login-screen">
+  <div id="login-screen" style="display:none">
     <div class="login-brand">
       <div class="wordmark">Feast Uluwatu</div>
-      <div class="headline">Every shift,<br><em>on record.</em><br>Every hour, accounted for.</div>
-      <div class="foot-note">Feast Attendance System &middot; v1.0
+      <div class="headline">Setiap shift,<br><em>tercatat.</em><br>Setiap jam terhitung.</div>
+      <div class="foot-note">Feast Attendance System &middot; v__APP_VERSION__<!-- x-release-please-version -->
       </div>
     </div>
     <div class="login-form-wrap">
       <form class="login-form" id="login-form" novalidate>
-        <div class="eyebrow">Sign in</div>
+        <div class="eyebrow">Masuk</div>
         <h2>Feast Attendance</h2>
         <div class="field">
-          <label for="f-username">Username <span class="req">*</span></label>
+          <label for="f-username">Nama pengguna <span class="req">*</span></label>
           <div class="input-icon-wrap">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
               stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="8" r="4" />
               <path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6" />
             </svg>
-            <input class="input" id="f-username" placeholder="e.g. dewi.manager" autocomplete="username">
+            <input class="input" id="f-username" placeholder="mis. dewi.manager" autocomplete="username">
           </div>
-          <div class="field-err" id="err-username">Username wajib diisi.</div>
+          <div class="field-err" id="err-username">Nama pengguna wajib diisi.</div>
         </div>
         <div class="field">
-          <label for="f-password">Password <span class="req">*</span></label>
+          <label for="f-password">Kata sandi <span class="req">*</span></label>
           <div class="input-icon-wrap pw">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
               stroke-linecap="round" stroke-linejoin="round">
@@ -60,8 +61,8 @@
               <path d="M8 11V7a4 4 0 0 1 8 0v4" />
             </svg>
             <input class="input" type="password" id="f-password" placeholder="••••••••" autocomplete="current-password">
-            <button type="button" class="pw-toggle" id="pw-toggle" aria-label="Lihat password"
-              title="Lihat password" tabindex="-1">
+            <button type="button" class="pw-toggle" id="pw-toggle" aria-label="Tampilkan kata sandi"
+              title="Tampilkan kata sandi">
               <svg class="icon eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                 stroke-linecap="round" stroke-linejoin="round">
                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
@@ -91,7 +92,7 @@
      ========================================================= -->
   <div id="app-shell">
     <header class="app-header">
-      <button class="icon-btn" id="btn-sidebar-toggle" aria-label="Toggle sidebar" title="Toggle sidebar">
+      <button class="icon-btn" id="btn-sidebar-toggle" aria-label="Buka atau tutup navigasi" title="Buka atau tutup navigasi">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
           stroke-linejoin="round">
           <line x1="3" y1="6" x2="21" y2="6" />
@@ -105,7 +106,7 @@
       <nav class="breadcrumb" id="breadcrumb"></nav>
       <div class="header-spacer"></div>
       <div class="header-actions">
-        <button class="icon-btn" id="btn-theme" title="Mode gelap" aria-label="Toggle tema gelap">
+        <button class="icon-btn" id="btn-theme" title="Mode gelap" aria-label="Ganti tema gelap">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
             stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
@@ -133,16 +134,16 @@
       </div>
     </header>
 
-    <aside class="app-sidebar" id="app-sidebar"></aside>
+    <nav class="app-sidebar" id="app-sidebar" aria-label="Navigasi utama"></nav>
 
     <main class="app-main" id="app-main"></main>
 
     <footer class="app-footer">
-      <span>&copy; 2026 Feast Uluwatu &middot; Feast Attendance System v1.0</span>
+      <span>&copy; 2026 Feast Uluwatu &middot; Feast Attendance System v__APP_VERSION__<!-- x-release-please-version --></span>
       <span class="mono" id="footer-clock">--:--:--</span>
     </footer>
 
-    <nav class="bottom-nav" id="bottom-nav"></nav>
+    <nav class="bottom-nav" id="bottom-nav" aria-label="Navigasi bawah"></nav>
   </div>
 
   <div id="toast-root"></div>
