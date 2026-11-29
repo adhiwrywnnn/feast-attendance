@@ -24,7 +24,8 @@ Google Apps Script doPost() → router RPC_WHITELIST → Spreadsheet
 
 ### Fitur utama
 - **Attendance**: check-in / check-out berbasis GPS (validasi radius oleh server), panel GPS live,
-  dan deteksi nama lokasi otomatis (reverse geocoding Nominatim).
+  dan deteksi nama lokasi otomatis. Jalur legacy produksi masih memakai Nominatim;
+  Worker migrasi memakai adapter Google Maps setelah secret dan quota staging dikonfigurasi.
 - **Shift Roster**: jadwal shift bulanan dalam grid lebar, dengan periode cut-off **26 → 25**
   (mis. label "Agustus 2026" = 26 Juli–25 Agustus).
 - **Requests**: pengajuan cuti / lembur / koreksi + approval. **Koreksi yang disetujui otomatis
@@ -363,7 +364,7 @@ Session dikembalikan: { token, username, fullName, role, department, employeeId 
 | Akses web app publik | 🟠 Sedang | `access: ANYONE_ANONYMOUS` = siapa pun dengan URL bisa buka halaman login. | Validasi tetap di server (token). Jangan taruh data sensitif di halaman sebelum login. |
 | Akurasi GPS | 🟠 Sedang | Akurasi perangkat bisa 20–100m; badge lokasi bisa tampil salah area. | Perbesar radius check-in bila perlu; verifikasi nama lokasi (reverse geocoding) dari area berbeda. |
 | Edit bersamaan (last-write-wins) | 🟠 Sedang | Tidak ada mekanisme lock; dua orang edit baris yang sama → data terakhir yang menang. | Hindari edit manual spreadsheet saat aplikasi dipakai; pakai fitur aplikasi. |
-| Reverse geocoding Nominatim | 🟠 Sedang | Layanan gratis + rate-limited (1 req/detik); bisa gagal/offline. Sudah ada fallback "Luar Area". | Kalau sering gagal, pertimbangkan ganti layanan atau cache nama lokasi. |
+| Reverse geocoding | 🟠 Sedang | Jalur legacy masih Nominatim; Worker migrasi menggunakan Google Maps dan memerlukan secret/quota terpisah. Provider dapat gagal/offline. | Konfigurasi `GOOGLE_MAPS_API_KEY` hanya di staging terlebih dahulu; gunakan fallback "Luar Area" dan jangan menulis koordinat ke log. |
 | Kuota Apps Script | 🟡 Rendah | Ada batas kuota harian (UrlFetchApp, eksekusi, dsb). | Pantau error di Editor GAS → Execution log. |
 | Refresh = login ulang | 🟡 Rendah | Token di memori saja. | Sudah jadi desain; dokumentasikan ke pengguna. |
 | Password awal | 🟠 Sedang | Akun admin pertama dibuat `Setup.gs` dengan password sementara. | Segera ganti lewat Reset Password, lalu bersihkan Execution log. |
