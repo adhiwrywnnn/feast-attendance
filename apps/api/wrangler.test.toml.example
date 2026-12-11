@@ -24,6 +24,7 @@ LOG_LEVEL = "info"
 BUSINESS_TIMEZONE = "Asia/Makassar"
 MAX_RPC_BODY_BYTES = "6291456"
 ALLOW_PRECISE_GPS = "false"
+FILES_BUCKET_NAME = "feast-files-test"
 
 [[d1_databases]]
 binding = "DB"
