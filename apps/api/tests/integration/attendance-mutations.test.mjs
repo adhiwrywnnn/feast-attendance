@@ -532,7 +532,7 @@ test('check-in rejects while yesterday has an open legacy overnight shift', asyn
   });
 });
 
-test('check-out records UTC time, status/early minutes, notes, and an explicit selfie boundary', async () => {
+test('check-out without a photo records UTC time, status/early minutes, and notes', async () => {
   await withDatabase(async (db) => {
     seedEmployee(db);
     seedShift(db);
@@ -548,7 +548,7 @@ test('check-out records UTC time, status/early minutes, notes, and an explicit s
     const auth = await testAuth(env, seedUser(db));
 
     const result = await invoke(handleCheckOut, env, auth,
-      [null, OFFICE.lat, OFFICE.lng, SELFIE_DATA_URI, '  pulang lebih awal  '], {
+      [null, OFFICE.lat, OFFICE.lng, '', '  pulang lebih awal  '], {
         now: CHECKOUT_NOW,
       });
     assert.equal(result.response.status, 200);
@@ -578,10 +578,214 @@ test('check-out records UTC time, status/early minutes, notes, and an explicit s
     assert.deepEqual(counts(db), { attendance: 1, events: 1, audit: 1 });
 
     const retry = await invoke(handleCheckOut, env, auth,
-      [null, OFFICE.lat, OFFICE.lng, SELFIE_DATA_URI, 'retry'], { now: CHECKOUT_NOW });
+      [null, OFFICE.lat, OFFICE.lng, '', 'retry'], { now: CHECKOUT_NOW });
     assert.equal(retry.response.status, 409);
     assert.match(retry.payload.error, /sudah check-out/);
     assert.deepEqual(counts(db), { attendance: 1, events: 1, audit: 1 });
+  });
+});
+
+async function assertInvalidCheckoutPhotoIsSkipped(photoDataUri) {
+  await withDatabase(async (db) => {
+    seedEmployee(db);
+    seedShift(db);
+    seedSettings(db);
+    seedCheckedInAttendance(db);
+    const files = fakeFiles();
+    const env = fakeEnv(db, { FILES: files });
+    const auth = await testAuth(env, seedUser(db));
+    const logs = [];
+    const originalLog = console.log;
+    let response;
+    console.log = (...values) => logs.push(values.join(' '));
+    try {
+      response = await rpc(env, auth, 'checkOut', [
+        null, OFFICE.lat, OFFICE.lng, photoDataUri, '',
+      ]);
+    } finally {
+      console.log = originalLog;
+    }
+    const payload = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(payload.ok, true);
+    assert.equal(payload.result.photoSkipped, true);
+    assert.equal(payload.result.photoId, '');
+    assert.equal(payload.result.photoError, 'Foto check-out tidak valid dan dilewati.');
+    assert.doesNotMatch(
+      JSON.stringify({ logs, payload }),
+      /data:image|;base64,|-8\.81|115\.12/i,
+    );
+    assert.equal(files.putCount, 0);
+    assert.equal(files.objects.size, 0);
+    assert.ok(db.prepare('SELECT checkout_at FROM attendance_records').get().checkout_at);
+    assert.equal(db.prepare('SELECT checkout_file_id FROM attendance_records').get().checkout_file_id, null);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM file_objects').get().n, 0);
+    assert.deepEqual(counts(db), { attendance: 1, events: 1, audit: 1 });
+  });
+}
+
+test('check-out with unsupported MIME or mismatched signature still records checkout and skips the photo', async () => {
+  await assertInvalidCheckoutPhotoIsSkipped(selfieDataUri('image/svg+xml'));
+  await assertInvalidCheckoutPhotoIsSkipped(selfieDataUri('image/png'));
+  await assertInvalidCheckoutPhotoIsSkipped('malformed synthetic checkout photo');
+});
+
+test('oversized check-out selfie still records checkout and skips the photo', async () => {
+  const encodedTooLarge = 'A'.repeat(Math.ceil((MAX_CHECKIN_SELFIE_BYTES + 1) / 3) * 4);
+  const oversizedUri = ['data:', 'image/jpeg;base64,', encodedTooLarge].join('');
+  await assertInvalidCheckoutPhotoIsSkipped(oversizedUri);
+});
+
+test('check-out selfie stores private metadata and retries without duplication', async () => {
+  await withDatabase(async (db) => {
+    seedEmployee(db);
+    seedShift(db);
+    seedSettings(db);
+    const workDate = businessDate(new Date());
+    seedCheckedInAttendance(db, { date: workDate });
+    const files = fakeFiles();
+    const env = fakeEnv(db, { FILES: files, LOG_LEVEL: 'info' });
+    const auth = await testAuth(env, seedUser(db));
+    const logs = [];
+    const originalLog = console.log;
+    let response;
+    console.log = (...values) => logs.push(values.join(' '));
+    try {
+      response = await rpc(env, auth, 'checkOut', [
+        null,
+        OFFICE.lat,
+        OFFICE.lng,
+        SELFIE_DATA_URI,
+        'synthetic private checkout note',
+      ]);
+    } finally {
+      console.log = originalLog;
+    }
+    const payload = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(payload.ok, true);
+    assert.equal(payload.result.photoId, '');
+    assert.equal(payload.result.photoSkipped, false);
+    assert.equal(payload.result.photoError, '');
+    assert.doesNotMatch(
+      JSON.stringify({ logs, payload }),
+      /data:|synthetic private checkout note|-8\.81|115\.12/i,
+    );
+
+    const attendance = db.prepare(
+      'SELECT id, employee_id, work_date, checkout_file_id, checkout_at, checkout_lat, checkout_lng FROM attendance_records',
+    ).get();
+    const expectedKey = `attendance/${workDate.slice(0, 4)}/${workDate.slice(5, 7)}`
+      + `/${attendance.employee_id}/${attendance.id}/checkout.jpg`;
+    assert.deepEqual([...files.objects.keys()], [expectedKey]);
+    assert.equal(files.objects.get(expectedKey).contentType, 'image/jpeg');
+    assert.equal(files.objects.get(expectedKey).bytes.byteLength, SYNTHETIC_IMAGE_BYTES.byteLength);
+    assert.ok(attendance.checkout_at);
+    assert.equal(attendance.checkout_lat, null);
+    assert.equal(attendance.checkout_lng, null);
+
+    const file = db.prepare('SELECT * FROM file_objects').get();
+    assert.equal(file.id, 'attendance_checkout_syn_att_selfie');
+    assert.equal(file.purpose, 'attendance_checkout');
+    assert.equal(file.bucket_name, 'feast-files-test');
+    assert.equal(file.object_key, expectedKey);
+    assert.equal(file.content_type, 'image/jpeg');
+    assert.equal(file.byte_size, SYNTHETIC_IMAGE_BYTES.byteLength);
+    assert.equal(file.state, 'active');
+    assert.equal(attendance.checkout_file_id, file.id);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_events').get().n, 2);
+
+    const retry = await rpc(env, auth, 'checkOut', [
+      null, OFFICE.lat, OFFICE.lng, SELFIE_DATA_URI, 'synthetic private checkout note',
+    ]);
+    assert.equal(retry.status, 409);
+    assert.equal(files.putCount, 1);
+    assert.equal(files.objects.size, 1);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM file_objects').get().n, 1);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_events').get().n, 2);
+  });
+});
+
+test('check-out selfie put failure records a failed object and returns a safe error', async () => {
+  await withDatabase(async (db) => {
+    seedEmployee(db);
+    seedShift(db);
+    seedSettings(db);
+    seedCheckedInAttendance(db);
+    const files = fakeFiles({ failPut: true });
+    const env = fakeEnv(db, { FILES: files });
+    const auth = await testAuth(env, seedUser(db));
+
+    const response = await rpc(env, auth, 'checkOut', [
+      null, OFFICE.lat, OFFICE.lng, SELFIE_DATA_URI, 'synthetic private checkout note',
+    ]);
+    const payload = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(payload.ok, true);
+    assert.equal(payload.result.photoSkipped, true);
+    assert.equal(payload.result.photoError, 'Foto check-out gagal disimpan.');
+    assert.doesNotMatch(
+      JSON.stringify(payload),
+      /data:|synthetic R2 failure|synthetic private checkout note|-8\.81|115\.12/i,
+    );
+    assert.equal(files.putCount, 1);
+    assert.equal(files.objects.size, 0);
+
+    const file = db.prepare('SELECT * FROM file_objects').get();
+    assert.equal(file.purpose, 'attendance_checkout');
+    assert.equal(file.state, 'failed');
+    assert.equal(file.byte_size, SYNTHETIC_IMAGE_BYTES.byteLength);
+    assert.equal(db.prepare('SELECT checkout_file_id FROM attendance_records').get().checkout_file_id, null);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_events').get().n, 1);
+  });
+});
+
+test('check-out removes the R2 object when D1 cannot link it', async () => {
+  await withDatabase(async (db) => {
+    seedEmployee(db);
+    seedShift(db);
+    seedSettings(db);
+    seedCheckedInAttendance(db, { date: businessDate(CHECKOUT_NOW) });
+
+    const existingFileId = 'syn_existing_checkout_photo';
+    db.prepare(
+      `INSERT INTO file_objects
+         (id, purpose, bucket_name, object_key, content_type, byte_size, state, created_at, updated_at)
+       VALUES (?, 'attendance_checkout', 'feast-files-test', 'attendance/synthetic/existing.jpg',
+               'image/jpeg', 0, 'active', ?, ?)`,
+    ).run(existingFileId, CHECKOUT_NOW.toISOString(), CHECKOUT_NOW.toISOString());
+
+    const files = fakeFiles();
+    const put = files.put.bind(files);
+    files.put = async (...args) => {
+      const stored = await put(...args);
+      db.prepare('UPDATE attendance_records SET checkout_file_id = ?')
+        .run(existingFileId);
+      return stored;
+    };
+    const env = fakeEnv(db, { FILES: files });
+    const auth = await testAuth(env, seedUser(db));
+
+    const result = await invoke(handleCheckOut, env, auth, [
+      null, OFFICE.lat, OFFICE.lng, SELFIE_DATA_URI, '',
+    ], { now: CHECKOUT_NOW });
+
+    assert.equal(result.response.status, 200);
+    assert.equal(result.payload.result.photoSkipped, true);
+    assert.equal(result.payload.result.photoId, '');
+    assert.equal(result.payload.result.photoError, 'Foto check-out tidak dapat ditautkan ke absensi.');
+    assert.equal(files.putCount, 1);
+    assert.equal(files.objects.size, 0);
+    assert.ok(db.prepare('SELECT checkout_at FROM attendance_records').get().checkout_at);
+    assert.equal(
+      db.prepare('SELECT checkout_file_id FROM attendance_records').get().checkout_file_id,
+      existingFileId,
+    );
+    assert.equal(
+      db.prepare('SELECT COUNT(*) AS n FROM file_objects WHERE id = ?')
+        .get('attendance_checkout_syn_att_selfie').n,
+      0,
+    );
   });
 });
 

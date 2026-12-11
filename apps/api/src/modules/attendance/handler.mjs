@@ -32,10 +32,10 @@ import {
   attendanceLocationConfig,
   attendanceShiftByCode,
   attendanceShiftForDate,
-  failCheckInPhoto,
+  failAttendancePhoto,
   myAttendanceHistory,
   openOvernightAttendance,
-  persistCheckInPhoto,
+  persistAttendancePhoto,
   persistCheckIn,
   persistCheckOut,
   teamAttendanceHistory,
@@ -53,6 +53,7 @@ import { attendanceRetentionExpiry } from '../../../../../packages/policy/retent
 const TEAM_HISTORY_ROLES = ['Administrator', 'Manager', 'Payroll'];
 const MUTATION_ENVIRONMENTS = new Set(['local', 'test']);
 const MAX_IP_GEO_DISTANCE_METERS = 300_000;
+const INVALID_CHECKOUT_PHOTO_MESSAGE = 'Foto check-out tidak valid dan dilewati.';
 
 function responseHeaders(ctx) {
   return { 'x-request-id': ctx?.requestId };
@@ -151,6 +152,52 @@ function attendancePhotoResult(attendance, checkIn = '') {
 async function sha256Hex(bytes) {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function storeAttendancePhoto(env, ctx, fileContext, bytes, photoDirection) {
+  const photoLabel = photoDirection === 'checkout' ? 'check-out' : 'check-in';
+  const markFailed = async () => {
+    try {
+      await failAttendancePhoto(env, { ...fileContext, photoDirection });
+    } catch {
+      // Keep the response safe if D1 cannot record the failed upload.
+    }
+    await deleteFileObject(env, fileContext.objectKey).catch(() => {});
+  };
+
+  try {
+    const stored = await putFileObject(
+      env,
+      fileContext.objectKey,
+      bytes,
+      fileContext.contentType,
+    );
+    if (!stored || (Number.isFinite(stored.size) && stored.size !== fileContext.byteSize)) {
+      throw new Error('r2_put_failed');
+    }
+  } catch {
+    await markFailed();
+    return { error: `Foto ${photoLabel} gagal disimpan.`, status: 503 };
+  }
+
+  try {
+    const linked = await persistAttendancePhoto(env, {
+      ...fileContext,
+      photoDirection,
+      requestId: String(ctx?.requestId || randomId(16)),
+    });
+    if (!linked) {
+      await deleteFileObject(env, fileContext.objectKey).catch(() => {});
+      return {
+        error: `Foto ${photoLabel} tidak dapat ditautkan ke absensi.`,
+        status: 409,
+      };
+    }
+    return { photoId: fileContext.fileId };
+  } catch {
+    await markFailed();
+    return { error: `Foto ${photoLabel} gagal disimpan.`, status: 503 };
+  }
 }
 
 function mutationSessionError(request, env, ctx, { needsEmployee = false } = {}) {
@@ -407,11 +454,16 @@ export async function handleCheckOut(request, env, ctx, args) {
   if (response) return response;
   const values = legacyAttendanceMutationArgs(args, 4);
   if (!values) return invalidMutationArguments(ctx);
-  // The legacy UI still sends a data URI here. It is intentionally ignored:
-  // this slice records attendance only and never claims to persist a selfie.
-  const [latitude, longitude, _photoDataUri, noteValue] = values;
+  const [latitude, longitude, photoDataUri, noteValue] = values;
   const gate = operationUnavailable(env, ctx);
   if (gate) return gate;
+  let parsedPhoto = null;
+  let photoValidationError = '';
+  if (photoDataUri !== '' && photoDataUri !== null && photoDataUri !== undefined) {
+    const parsed = parseCheckInSelfieDataUri(photoDataUri);
+    if (parsed.error) photoValidationError = INVALID_CHECKOUT_PHOTO_MESSAGE;
+    else parsedPhoto = parsed;
+  }
   const now = requestNow(ctx);
   if (!now) return attendanceUnavailable(ctx);
 
@@ -457,6 +509,37 @@ export async function handleCheckOut(request, env, ctx, args) {
     });
     if (!changed) return conflict('Anda sudah check-out hari ini.', ctx);
 
+    let photoSkipped = true;
+    let photoError = photoValidationError
+      || (parsedPhoto ? 'Layanan penyimpanan foto belum tersedia.' : UNSUPPORTED_SELFIE_MESSAGE);
+    if (parsedPhoto) {
+      const bucketName = filesBucketName(env);
+      const employeeSegment = safeKeySegment(attendance.employee_id);
+      const attendanceSegment = safeKeySegment(attendance.id);
+      if (hasFilesBucket(env) && bucketName && employeeSegment && attendanceSegment
+          && /^\d{4}-\d{2}-\d{2}$/.test(attendance.work_date)) {
+        const fileId = `attendance_checkout_${attendance.id}`;
+        const objectKey = `attendance/${attendance.work_date.slice(0, 4)}`
+          + `/${attendance.work_date.slice(5, 7)}/${employeeSegment}`
+          + `/${attendanceSegment}/checkout.${parsedPhoto.extension}`;
+        const photoResult = await storeAttendancePhoto(env, ctx, {
+          attendance,
+          fileId,
+          bucketName,
+          objectKey,
+          ownerUserId: session.userId,
+          actorRole: session.role,
+          contentType: parsedPhoto.contentType,
+          byteSize: parsedPhoto.bytes.byteLength,
+          checksum: await sha256Hex(parsedPhoto.bytes),
+          now: now.toISOString(),
+          expiresAt: attendanceRetentionExpiry(attendance.work_date),
+        }, parsedPhoto.bytes, 'checkout');
+        photoSkipped = Boolean(photoResult.error);
+        photoError = photoResult.error || '';
+      }
+    }
+
     return rpcOk({
       ok: true,
       time,
@@ -464,8 +547,8 @@ export async function handleCheckOut(request, env, ctx, args) {
       earlyMin: metrics.earlyMin,
       attendanceId: String(attendance.legacy_id || attendance.id),
       photoId: '',
-      photoSkipped: true,
-      photoError: UNSUPPORTED_SELFIE_MESSAGE,
+      photoSkipped,
+      photoError,
     }, responseHeaders(ctx));
   } catch {
     return attendanceUnavailable(ctx);
@@ -532,7 +615,7 @@ export async function handleUploadCheckInSelfie(request, env, ctx, args) {
       + `/${attendanceSegment}/checkin.${parsed.extension}`;
     const checksum = await sha256Hex(parsed.bytes);
     const expiresAt = attendanceRetentionExpiry(attendance.work_date);
-    const fileContext = {
+    const photoResult = await storeAttendancePhoto(env, ctx, {
       attendance,
       fileId,
       bucketName,
@@ -544,48 +627,14 @@ export async function handleUploadCheckInSelfie(request, env, ctx, args) {
       checksum,
       now: now.toISOString(),
       expiresAt,
-    };
-
-    try {
-      const stored = await putFileObject(env, objectKey, parsed.bytes, parsed.contentType);
-      if (!stored || (Number.isFinite(stored.size) && stored.size !== parsed.bytes.byteLength)) {
-        throw new Error('r2_put_failed');
-      }
-    } catch {
-      try {
-        await failCheckInPhoto(env, fileContext);
-      } catch {
-        // Keep the response safe even if D1 cannot record the failed attempt.
-      }
-      await deleteFileObject(env, objectKey).catch(() => {});
-      return rpcFail('Foto check-in gagal disimpan.', {
-        status: 503,
+    }, parsed.bytes, 'checkin');
+    if (photoResult.error) {
+      return rpcFail(photoResult.error, {
+        status: photoResult.status,
         headers: responseHeaders(ctx),
       });
     }
-
-    try {
-      const linked = await persistCheckInPhoto(env, {
-        ...fileContext,
-        requestId: String(ctx?.requestId || randomId(16)),
-      });
-      if (!linked) {
-        await deleteFileObject(env, objectKey).catch(() => {});
-        return conflict('Foto check-in tidak dapat ditautkan ke absensi.', ctx);
-      }
-      return rpcOk({ photoId: fileId }, responseHeaders(ctx));
-    } catch {
-      try {
-        await failCheckInPhoto(env, fileContext);
-      } catch {
-        // Keep the response safe even if D1 cannot record the failed attempt.
-      }
-      await deleteFileObject(env, objectKey).catch(() => {});
-      return rpcFail('Foto check-in gagal disimpan.', {
-        status: 503,
-        headers: responseHeaders(ctx),
-      });
-    }
+    return rpcOk({ photoId: fileId }, responseHeaders(ctx));
   } catch {
     return attendanceUnavailable(ctx);
   }

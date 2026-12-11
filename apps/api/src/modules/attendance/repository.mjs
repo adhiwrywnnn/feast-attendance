@@ -174,8 +174,31 @@ function fileObjectValues({
   ];
 }
 
+const ATTENDANCE_PHOTO_DIRECTIONS = Object.freeze({
+  checkin: {
+    purpose: 'attendance_checkin',
+    timestampColumn: 'checkin_at',
+    fileColumn: 'checkin_file_id',
+    auditId: (attendanceId) => `attendance_photo_audit_${attendanceId}`,
+    auditSummary: 'Foto check-in tersimpan.',
+  },
+  checkout: {
+    purpose: 'attendance_checkout',
+    timestampColumn: 'checkout_at',
+    fileColumn: 'checkout_file_id',
+    auditId: (attendanceId) => `attendance_checkout_photo_audit_${attendanceId}`,
+    auditSummary: 'Foto check-out tersimpan.',
+  },
+});
+
+function attendancePhotoDirection(photoDirection) {
+  const direction = ATTENDANCE_PHOTO_DIRECTIONS[photoDirection];
+  if (!direction) throw new TypeError('invalid attendance photo direction');
+  return direction;
+}
+
 /** Save metadata, activate the verified R2 object, link it, and audit atomically. */
-export async function persistCheckInPhoto(env, {
+export async function persistAttendancePhoto(env, {
   attendance,
   fileId,
   bucketName,
@@ -188,8 +211,10 @@ export async function persistCheckInPhoto(env, {
   now,
   expiresAt,
   requestId,
+  photoDirection,
 }) {
   requireDatabase(env);
+  const direction = attendancePhotoDirection(photoDirection);
   const values = fileObjectValues({
     fileId,
     bucketName,
@@ -202,20 +227,20 @@ export async function persistCheckInPhoto(env, {
     now,
     expiresAt,
   });
+  const fileValues = [values[0], direction.purpose, ...values.slice(1)];
   const results = await transaction(env, [
     {
       sql: `INSERT INTO file_objects
               (id, purpose, bucket_name, object_key, owner_user_id, owner_employee_id,
                content_type, byte_size, checksum_sha256, state, retention_class,
                created_at, updated_at, expires_at)
-            SELECT ?, 'attendance_checkin', ?, ?, ?, ?, ?, ?, ?, 'pending_upload',
-                   'selfie', ?, ?, ?
-             WHERE EXISTS (
-               SELECT 1 FROM attendance_records
-                WHERE id = ? AND employee_id = ?
-                  AND COALESCE(checkin_at, '') <> ''
-                  AND (checkin_file_id IS NULL OR checkin_file_id = ?)
-             )
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_upload', 'selfie', ?, ?, ?
+              WHERE EXISTS (
+                SELECT 1 FROM attendance_records
+                 WHERE id = ? AND employee_id = ?
+                   AND COALESCE(${direction.timestampColumn}, '') <> ''
+                   AND (${direction.fileColumn} IS NULL OR ${direction.fileColumn} = ?)
+              )
             ON CONFLICT(id) DO UPDATE SET
               bucket_name = excluded.bucket_name,
               object_key = excluded.object_key,
@@ -229,12 +254,7 @@ export async function persistCheckInPhoto(env, {
               updated_at = excluded.updated_at,
               expires_at = excluded.expires_at,
               deleted_at = NULL`,
-      params: [
-        ...values,
-        attendance.id,
-        attendance.employee_id,
-        fileId,
-      ],
+      params: [...fileValues, attendance.id, attendance.employee_id, fileId],
     },
     {
       sql: `UPDATE file_objects
@@ -245,10 +265,10 @@ export async function persistCheckInPhoto(env, {
     },
     {
       sql: `UPDATE attendance_records
-               SET checkin_file_id = ?, updated_at = ?, version = version + 1
+               SET ${direction.fileColumn} = ?, updated_at = ?, version = version + 1
              WHERE id = ? AND employee_id = ?
-               AND COALESCE(checkin_at, '') <> ''
-               AND (checkin_file_id IS NULL OR checkin_file_id = ?)`,
+               AND COALESCE(${direction.timestampColumn}, '') <> ''
+               AND (${direction.fileColumn} IS NULL OR ${direction.fileColumn} = ?)`,
       params: [fileId, now, attendance.id, attendance.employee_id, fileId],
     },
     {
@@ -256,23 +276,25 @@ export async function persistCheckInPhoto(env, {
               (id, occurred_at, actor_user_id, actor_role, action, target_type,
                target_id, request_id, summary, created_at)
             SELECT ?, ?, ?, ?, 'ATTENDANCE_PHOTO_UPLOADED', 'attendance_record',
-                   ?, ?, 'Foto check-in tersimpan.', ?
+                   ?, ?, ?, ?
              WHERE EXISTS (
                SELECT 1 FROM attendance_records a
-               JOIN file_objects f ON f.id = a.checkin_file_id AND f.state = 'active'
-                WHERE a.id = ? AND a.checkin_file_id = ?
+               JOIN file_objects f ON f.id = a.${direction.fileColumn} AND f.state = 'active'
+                WHERE a.id = ? AND a.${direction.fileColumn} = ? AND f.purpose = ?
              )
             ON CONFLICT(id) DO NOTHING`,
       params: [
-        `attendance_photo_audit_${attendance.id}`,
+        direction.auditId(attendance.id),
         now,
         ownerUserId,
         actorRole,
         attendance.id,
         requestId,
+        direction.auditSummary,
         now,
         attendance.id,
         fileId,
+        direction.purpose,
       ],
     },
   ]);
@@ -280,7 +302,7 @@ export async function persistCheckInPhoto(env, {
 }
 
 /** Record a failed R2 upload without ever storing the submitted bytes. */
-export async function failCheckInPhoto(env, {
+export async function failAttendancePhoto(env, {
   attendance,
   fileId,
   bucketName,
@@ -291,14 +313,28 @@ export async function failCheckInPhoto(env, {
   checksum,
   now,
   expiresAt,
+  photoDirection,
 }) {
   requireDatabase(env);
+  const direction = attendancePhotoDirection(photoDirection);
+  const values = fileObjectValues({
+    fileId,
+    bucketName,
+    objectKey,
+    ownerUserId,
+    ownerEmployeeId: attendance.employee_id,
+    contentType,
+    byteSize,
+    checksum,
+    now,
+    expiresAt,
+  });
   await env.DB.prepare(
     `INSERT INTO file_objects
        (id, purpose, bucket_name, object_key, owner_user_id, owner_employee_id,
         content_type, byte_size, checksum_sha256, state, retention_class,
         created_at, updated_at, expires_at)
-     VALUES (?, 'attendance_checkin', ?, ?, ?, ?, ?, ?, ?, 'failed', 'selfie', ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'failed', 'selfie', ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        bucket_name = excluded.bucket_name,
        object_key = excluded.object_key,
@@ -311,18 +347,9 @@ export async function failCheckInPhoto(env, {
        updated_at = excluded.updated_at,
        expires_at = excluded.expires_at`,
   ).bind(
-    ...fileObjectValues({
-      fileId,
-      bucketName,
-      objectKey,
-      ownerUserId,
-      ownerEmployeeId: attendance.employee_id,
-      contentType,
-      byteSize,
-      checksum,
-      now,
-      expiresAt,
-    }),
+    values[0],
+    direction.purpose,
+    ...values.slice(1),
   ).run();
 }
 
