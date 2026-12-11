@@ -7,6 +7,7 @@ import {
   handleCheckIn,
   handleCheckOut,
 } from '../../src/modules/attendance/handler.mjs';
+import { MAX_CHECKIN_SELFIE_BYTES } from '../../src/modules/attendance/domain.mjs';
 import { businessDate } from '../../src/platform/clock.mjs';
 import { freshDatabase, cleanupTempDirs } from '../helpers.mjs';
 
@@ -17,7 +18,48 @@ const CHECKIN_NOW = new Date('2026-10-11T01:10:00.000Z'); // 09:10 in Makassar
 const CHECKOUT_NOW = new Date('2026-10-11T07:00:00.000Z'); // 15:00 in Makassar
 const WORK_DATE = '2026-10-11';
 const YESTERDAY = '2026-10-10';
-const SELFIE_DATA_URI = 'data:image/jpeg;base64,U1lOVEhFVElD';
+const SYNTHETIC_IMAGE_BYTES = Uint8Array.from([0xff, 0xd8, 0xff, 0x53, 0x59, 0x4e, 0x54, 0x48, 0x45, 0x54, 0x49, 0x43]);
+
+function selfieDataUri(contentType = 'image/jpeg', bytes = SYNTHETIC_IMAGE_BYTES) {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return `data:${contentType};base64,${btoa(binary)}`;
+}
+
+const SELFIE_DATA_URI = selfieDataUri();
+
+function fakeFiles({ failPut = false } = {}) {
+  const objects = new Map();
+  let putCount = 0;
+  return {
+    objects,
+    get putCount() { return putCount; },
+    getBucketName() { return 'feast-files-test'; },
+    async put(key, value, options = {}) {
+      putCount += 1;
+      if (failPut) throw new Error('synthetic R2 failure');
+      const bytes = new Uint8Array(value);
+      objects.set(key, {
+        bytes,
+        contentType: options.httpMetadata?.contentType || '',
+      });
+      return { size: bytes.byteLength };
+    },
+    async get(key) {
+      const stored = objects.get(key);
+      if (!stored) return null;
+      return {
+        httpMetadata: { contentType: stored.contentType },
+        async arrayBuffer() {
+          return stored.bytes.slice().buffer;
+        },
+      };
+    },
+    async delete(key) {
+      objects.delete(key);
+    },
+  };
+}
 
 function fakeEnv(db, extra = {}) {
   return {
@@ -196,14 +238,34 @@ async function invoke(handler, env, auth, args, { now = CHECKIN_NOW, csrf = true
   return { response, payload: await response.json() };
 }
 
-async function rpc(env, auth, fn, args, { csrf = true } = {}) {
-  const request = makeRequest({ auth, csrf });
+async function rpc(env, auth, fn, args, {
+  csrf = true,
+  origin = 'https://api.example.test',
+} = {}) {
+  const request = makeRequest({ auth, csrf, origin });
   const routed = new Request(request.url, {
     method: 'POST',
     headers: request.headers,
     body: JSON.stringify({ fn, args }),
   });
   return worker.fetch(routed, env);
+}
+
+function seedCheckedInAttendance(db, {
+  id = 'syn_att_selfie',
+  employeeId = 'syn_emp_att_a',
+  date = businessDate(new Date()),
+  legacyId = 'ATT-SYNTH-SELFIE',
+} = {}) {
+  seedAttendance(db, {
+    id,
+    employeeId,
+    date,
+    shiftId: null,
+    checkinAt: CHECKIN_NOW.toISOString(),
+    status: 'On Time',
+    legacyId,
+  });
 }
 
 function counts(db) {
@@ -627,47 +689,271 @@ test('D1 batch failure rolls back attendance, attendance event, and audit togeth
   });
 });
 
-test('file RPCs remain unimplemented and Worker logs/response omit location, token, note, and selfie data', async () => {
+test('check-in photo RPC responses and logs omit location, token, note, and upload data', async () => {
   await withDatabase(async (db) => {
     seedEmployee(db);
     seedShift(db);
     seedSettings(db);
     const workDate = businessDate(new Date());
     seedRoster(db, { date: workDate });
-    const env = fakeEnv(db, { LOG_LEVEL: 'info' });
+    const files = fakeFiles();
+    const env = fakeEnv(db, { LOG_LEVEL: 'info', FILES: files });
     const user = seedUser(db);
     const auth = await testAuth(env, user);
     const rawToken = auth.cookie.split(';')[0].split('=')[1];
     const logs = [];
     const originalLog = console.log;
     console.log = (...values) => logs.push(values.join(' '));
-    let response;
+    let checkInResponse;
+    let uploadResponse;
+    let checkInPayload;
     try {
-      response = await rpc(env, auth, 'checkIn', [
+      checkInResponse = await rpc(env, auth, 'checkIn', [
         null,
         OFFICE.lat,
         OFFICE.lng,
         SELFIE_DATA_URI,
         'synthetic private note',
       ]);
+      checkInPayload = await checkInResponse.json();
+      uploadResponse = await rpc(env, auth, 'uploadCheckInSelfie', [
+        null,
+        checkInPayload.result.attendanceId,
+        SELFIE_DATA_URI,
+      ]);
     } finally {
       console.log = originalLog;
     }
-    const payload = await response.json();
-    assert.equal(response.status, 200);
-    assert.equal(payload.result.photoSkipped, true);
-    assert.equal(payload.result.photoQueued, false);
-    const observable = JSON.stringify({ logs, payload });
-    assert.doesNotMatch(observable, /data:image|synthetic private note|-8\.81|115\.12/);
+    const uploadPayload = await uploadResponse.json();
+    assert.equal(checkInResponse.status, 200);
+    assert.equal(checkInPayload.result.photoSkipped, true);
+    assert.equal(checkInPayload.result.photoQueued, false);
+    assert.equal(uploadResponse.status, 200);
+    assert.equal(uploadPayload.ok, true);
+    const observable = JSON.stringify({ logs, checkInPayload, uploadPayload });
+    assert.doesNotMatch(observable, /data:|synthetic private note/i);
+    assert.equal(observable.includes(SELFIE_DATA_URI.split(',')[1]), false);
+    assert.equal(observable.includes(String(OFFICE.lat)), false);
+    assert.equal(observable.includes(String(OFFICE.lng)), false);
     assert.doesNotMatch(observable, new RegExp(rawToken));
     assert.ok(logs.length > 0);
 
-    for (const fn of ['uploadCheckInSelfie', 'getAttendancePhoto', 'updateAttendancePhoto']) {
-      const unsupported = await rpc(env, auth, fn, [null]);
-      const body = await unsupported.json();
-      assert.equal(unsupported.status, 501, fn);
-      assert.equal(body.ok, false, fn);
-    }
+    const getPhoto = await rpc(env, auth, 'getAttendancePhoto', [
+      null,
+      checkInPayload.result.attendanceId,
+    ]);
+    assert.equal(getPhoto.status, 200);
+    assert.equal((await getPhoto.json()).result.checkIn, SELFIE_DATA_URI);
+
+    const unsupported = await rpc(env, auth, 'updateAttendancePhoto', [null]);
+    assert.equal(unsupported.status, 501);
+    assert.equal((await unsupported.json()).ok, false);
+  });
+});
+
+test('check-in selfie upload requires a session, CSRF, and same-origin', async () => {
+  await withDatabase(async (db) => {
+    seedEmployee(db);
+    seedCheckedInAttendance(db);
+    const files = fakeFiles();
+    const env = fakeEnv(db, { FILES: files });
+    const auth = await testAuth(env, seedUser(db));
+    const args = [null, 'ATT-SYNTH-SELFIE', selfieDataUri()];
+
+    const noSession = await rpc(env, null, 'uploadCheckInSelfie', args);
+    assert.equal(noSession.status, 401);
+    const noCsrf = await rpc(env, auth, 'uploadCheckInSelfie', args, { csrf: false });
+    assert.equal(noCsrf.status, 403);
+    const crossOrigin = await rpc(env, auth, 'uploadCheckInSelfie', args, {
+      origin: 'https://attacker.example',
+    });
+    assert.equal(crossOrigin.status, 403);
+    assert.equal(files.putCount, 0);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM file_objects').get().n, 0);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_events').get().n, 0);
+  });
+});
+
+test('unsupported MIME, mismatched signatures, and oversized selfies are rejected before storage writes', async () => {
+  await withDatabase(async (db) => {
+    seedEmployee(db);
+    seedCheckedInAttendance(db);
+    const files = fakeFiles();
+    const env = fakeEnv(db, { FILES: files });
+    const auth = await testAuth(env, seedUser(db));
+
+    const unsupported = await rpc(env, auth, 'uploadCheckInSelfie', [
+      null,
+      'ATT-SYNTH-SELFIE',
+      selfieDataUri('image/svg+xml'),
+    ]);
+    assert.equal(unsupported.status, 415);
+
+    const mismatchedSignature = await rpc(env, auth, 'uploadCheckInSelfie', [
+      null,
+      'ATT-SYNTH-SELFIE',
+      selfieDataUri('image/png'),
+    ]);
+    assert.equal(mismatchedSignature.status, 400);
+
+    const encodedTooLarge = 'A'.repeat(Math.ceil((MAX_CHECKIN_SELFIE_BYTES + 1) / 3) * 4);
+    const oversizedUri = ['data:', 'image/jpeg;base64,', encodedTooLarge].join('');
+    const oversized = await rpc(env, auth, 'uploadCheckInSelfie', [
+      null,
+      'ATT-SYNTH-SELFIE',
+      oversizedUri,
+    ]);
+    assert.equal(oversized.status, 413);
+    assert.equal(files.putCount, 0);
+    assert.equal(files.objects.size, 0);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM file_objects').get().n, 0);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_events').get().n, 0);
+  });
+});
+
+test('check-in selfie upload stores a private object, activates/links metadata, and retries idempotently', async () => {
+  await withDatabase(async (db) => {
+    seedEmployee(db);
+    const workDate = businessDate(new Date());
+    seedCheckedInAttendance(db, { date: workDate });
+    const files = fakeFiles();
+    const env = fakeEnv(db, { FILES: files });
+    const auth = await testAuth(env, seedUser(db));
+    const dataUri = selfieDataUri();
+
+    const uploaded = await rpc(env, auth, 'uploadCheckInSelfie', [
+      null,
+      'ATT-SYNTH-SELFIE',
+      dataUri,
+    ]);
+    const body = await uploaded.json();
+    assert.equal(uploaded.status, 200);
+    assert.equal(body.ok, true);
+
+    const attendance = db.prepare(
+      'SELECT id, employee_id, work_date, checkin_file_id FROM attendance_records',
+    ).get();
+    const expectedKey = `attendance/${workDate.slice(0, 4)}/${workDate.slice(5, 7)}`
+      + `/${attendance.employee_id}/${attendance.id}/checkin.jpg`;
+    assert.deepEqual([...files.objects.keys()], [expectedKey]);
+    assert.equal(files.objects.get(expectedKey).contentType, 'image/jpeg');
+
+    const file = db.prepare('SELECT * FROM file_objects').get();
+    assert.equal(file.id, body.result.photoId);
+    assert.equal(file.purpose, 'attendance_checkin');
+    assert.equal(file.bucket_name, 'feast-files-test');
+    assert.equal(file.object_key, expectedKey);
+    assert.equal(file.content_type, 'image/jpeg');
+    assert.equal(file.byte_size, SYNTHETIC_IMAGE_BYTES.byteLength);
+    assert.match(file.checksum_sha256, /^[a-f0-9]{64}$/);
+    assert.equal(file.state, 'active');
+    assert.equal(attendance.checkin_file_id, file.id);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_events').get().n, 1);
+
+    const retry = await rpc(env, auth, 'uploadCheckInSelfie', [
+      null,
+      'ATT-SYNTH-SELFIE',
+      dataUri,
+    ]);
+    assert.equal(retry.status, 200);
+    assert.equal((await retry.json()).result.photoId, file.id);
+    assert.equal(files.putCount, 1);
+    assert.equal(files.objects.size, 1);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM file_objects').get().n, 1);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_events').get().n, 1);
+  });
+});
+
+test('R2 put failure records a failed file object and returns a safe error', async () => {
+  await withDatabase(async (db) => {
+    seedEmployee(db);
+    seedCheckedInAttendance(db);
+    const files = fakeFiles({ failPut: true });
+    const env = fakeEnv(db, { FILES: files });
+    const auth = await testAuth(env, seedUser(db));
+
+    const response = await rpc(env, auth, 'uploadCheckInSelfie', [
+      null,
+      'ATT-SYNTH-SELFIE',
+      selfieDataUri(),
+    ]);
+    const payload = await response.json();
+    assert.equal(response.status, 503);
+    assert.equal(payload.error, 'Foto check-in gagal disimpan.');
+    assert.equal(JSON.stringify(payload).includes('synthetic R2 failure'), false);
+    assert.equal(files.putCount, 1);
+    assert.equal(files.objects.size, 0);
+    const file = db.prepare('SELECT * FROM file_objects').get();
+    assert.equal(file.state, 'failed');
+    assert.equal(file.byte_size, SYNTHETIC_IMAGE_BYTES.byteLength);
+    assert.equal(db.prepare('SELECT checkin_file_id FROM attendance_records').get().checkin_file_id, null);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_events').get().n, 0);
+  });
+});
+
+test('getAttendancePhoto returns the owner bytes and denies other employees', async () => {
+  await withDatabase(async (db) => {
+    seedEmployee(db);
+    seedEmployee(db, { id: 'syn_emp_att_b', legacyId: 'EMP-SYN-ATT-B' });
+    seedCheckedInAttendance(db);
+    const files = fakeFiles();
+    const env = fakeEnv(db, { FILES: files });
+    const owner = await testAuth(env, seedUser(db));
+    const uploaded = await rpc(env, owner, 'uploadCheckInSelfie', [
+      null,
+      'ATT-SYNTH-SELFIE',
+      selfieDataUri(),
+    ]);
+    assert.equal(uploaded.status, 200);
+
+    const read = await rpc(env, owner, 'getAttendancePhoto', [null, 'ATT-SYNTH-SELFIE']);
+    assert.equal(read.status, 200);
+    const photoResult = (await read.json()).result;
+    const photoDataUri = photoResult.checkIn;
+    assert.deepEqual(photoResult, {
+      checkIn: selfieDataUri(),
+      checkOut: '',
+      checkInNote: '',
+      checkOutNote: '',
+    });
+    const [, encoded] = photoDataUri.split(',');
+    const decoded = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
+    assert.deepEqual(decoded, SYNTHETIC_IMAGE_BYTES);
+
+    const otherEmployee = await testAuth(env, seedUser(db, {
+      id: 'syn_user_att_photo_b',
+      employeeId: 'syn_emp_att_b',
+    }));
+    const denied = await rpc(env, otherEmployee, 'getAttendancePhoto', [
+      null,
+      'ATT-SYNTH-SELFIE',
+    ]);
+    assert.equal(denied.status, 403);
+    assert.equal((await denied.json()).ok, false);
+
+    const manager = await testAuth(env, seedUser(db, {
+      id: 'syn_user_att_photo_manager',
+      employeeId: null,
+      role: 'Manager',
+    }));
+    const managerRead = await rpc(env, manager, 'getAttendancePhoto', [
+      null,
+      'ATT-SYNTH-SELFIE',
+    ]);
+    assert.equal(managerRead.status, 200);
+    assert.equal((await managerRead.json()).result.checkIn, photoDataUri);
+
+    const administrator = await testAuth(env, seedUser(db, {
+      id: 'syn_user_att_photo_admin',
+      employeeId: null,
+      role: 'Administrator',
+    }));
+    const adminRead = await rpc(env, administrator, 'getAttendancePhoto', [
+      null,
+      'ATT-SYNTH-SELFIE',
+    ]);
+    assert.equal(adminRead.status, 200);
+    assert.equal((await adminRead.json()).result.checkIn, photoDataUri);
   });
 });
 

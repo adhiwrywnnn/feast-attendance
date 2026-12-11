@@ -3,9 +3,100 @@
 import { toBusinessTime } from '../../platform/clock.mjs';
 
 export const DEFAULT_LATE_TOLERANCE_MINUTES = 5;
+export const MAX_CHECKIN_SELFIE_BYTES = 1_500_000;
+
+const CHECKIN_SELFIE_EXTENSIONS = Object.freeze({
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'image/heic': 'heic',
+  'image/heif': 'heif',
+  'image/avif': 'avif',
+});
 
 export const UNSUPPORTED_SELFIE_MESSAGE =
   'Selfie belum didukung pada API Worker; kehadiran tetap tercatat.';
+
+/** Decode only supported legacy data URIs, with an encoded-size precheck. */
+export function parseCheckInSelfieDataUri(value) {
+  if (typeof value !== 'string') return { error: 'Format foto tidak valid.', status: 400 };
+  const match = /^data:([^;,]+);base64,([A-Za-z0-9+/]*={0,2})$/i.exec(value);
+  if (!match) return { error: 'Format foto tidak valid.', status: 400 };
+
+  const contentType = match[1].toLowerCase();
+  const extension = CHECKIN_SELFIE_EXTENSIONS[contentType];
+  if (!extension) return { error: 'Jenis foto tidak didukung.', status: 415 };
+
+  const encoded = match[2];
+  if (!encoded || encoded.length > Math.ceil(MAX_CHECKIN_SELFIE_BYTES / 3) * 4) {
+    return { error: 'Ukuran foto melebihi batas.', status: 413 };
+  }
+
+  let binary;
+  try {
+    binary = atob(encoded);
+  } catch {
+    return { error: 'Format foto tidak valid.', status: 400 };
+  }
+  if (binary.length > MAX_CHECKIN_SELFIE_BYTES) {
+    return { error: 'Ukuran foto melebihi batas.', status: 413 };
+  }
+
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  if (!hasImageSignature(bytes, contentType)) {
+    return { error: 'Isi foto tidak sesuai dengan jenisnya.', status: 400 };
+  }
+  return { bytes, contentType, extension };
+}
+
+function hasImageSignature(bytes, contentType) {
+  const startsWith = (...signature) => signature.every((value, index) => bytes[index] === value);
+  const brand = String.fromCharCode(...bytes.subarray(8, 12));
+  const isIsoBmff = bytes.length >= 12
+    && String.fromCharCode(...bytes.subarray(4, 8)) === 'ftyp';
+  switch (contentType) {
+    case 'image/png':
+      return startsWith(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+    case 'image/jpeg':
+      return startsWith(0xff, 0xd8, 0xff);
+    case 'image/webp':
+      return bytes.length >= 12
+        && String.fromCharCode(...bytes.subarray(0, 4)) === 'RIFF'
+        && String.fromCharCode(...bytes.subarray(8, 12)) === 'WEBP';
+    case 'image/gif': {
+      const signature = String.fromCharCode(...bytes.subarray(0, 6));
+      return signature === 'GIF87a' || signature === 'GIF89a';
+    }
+    case 'image/avif':
+      return isIsoBmff && (brand === 'avif' || brand === 'avis');
+    case 'image/heic':
+      return isIsoBmff && ['heic', 'heix', 'hevc', 'hevx'].includes(brand);
+    case 'image/heif':
+      return isIsoBmff && ['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1'].includes(brand);
+    default:
+      return false;
+  }
+}
+
+export function isSupportedCheckInSelfieMime(contentType) {
+  return Object.prototype.hasOwnProperty.call(
+    CHECKIN_SELFIE_EXTENSIONS,
+    String(contentType || '').toLowerCase(),
+  );
+}
+
+/** Encode bytes in bounded chunks so large-but-valid photos avoid argument limits. */
+export function bytesToBase64(bytes) {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return btoa(binary);
+}
 
 /** Accept the optional empty GAS-token slot, but never treat it as auth. */
 export function legacyAttendanceArgs(args) {

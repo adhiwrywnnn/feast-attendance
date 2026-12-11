@@ -11,6 +11,9 @@ import { authorizationError } from '../auth/guards.mjs';
 import { securityFailure } from '../auth/security.mjs';
 import { getSession } from '../auth/session.mjs';
 import {
+  bytesToBase64,
+  isSupportedCheckInSelfieMime,
+  MAX_CHECKIN_SELFIE_BYTES,
   attendanceMetrics,
   cleanAttendanceNote,
   haversineMeters,
@@ -18,22 +21,34 @@ import {
   legacyAttendanceMutationArgs,
   normalizeGpsCoordinates,
   normalizeAttendanceTime,
+  parseCheckInSelfieDataUri,
   UNSUPPORTED_SELFIE_MESSAGE,
 } from './domain.mjs';
 import {
+  attendancePhotoRecord,
   attendanceEmployee,
   attendanceForDate,
   attendanceLateTolerance,
   attendanceLocationConfig,
   attendanceShiftByCode,
   attendanceShiftForDate,
+  failCheckInPhoto,
   myAttendanceHistory,
   openOvernightAttendance,
+  persistCheckInPhoto,
   persistCheckIn,
   persistCheckOut,
   teamAttendanceHistory,
 } from './repository.mjs';
 import { reverseGeocodeGoogle } from './geocoder.mjs';
+import {
+  deleteFileObject,
+  filesBucketName,
+  getFileObject,
+  hasFilesBucket,
+  putFileObject,
+} from '../../platform/r2.mjs';
+import { attendanceRetentionExpiry } from '../../../../../packages/policy/retention.mjs';
 
 const TEAM_HISTORY_ROLES = ['Administrator', 'Manager', 'Payroll'];
 const MUTATION_ENVIRONMENTS = new Set(['local', 'test']);
@@ -71,6 +86,13 @@ function attendanceUnavailable(ctx) {
   });
 }
 
+function fileUnavailable(ctx) {
+  return rpcFail('Layanan penyimpanan foto belum tersedia.', {
+    status: 503,
+    headers: responseHeaders(ctx),
+  });
+}
+
 function invalidMutationArguments(ctx) {
   return rpcFail('Parameter attendance tidak valid.', {
     status: 400,
@@ -101,6 +123,34 @@ function requestNow(ctx) {
   const value = typeof ctx?.now === 'function' ? ctx.now() : new Date();
   const now = value instanceof Date ? new Date(value.getTime()) : new Date(value);
   return Number.isFinite(now.getTime()) ? now : null;
+}
+
+function photoIdError(attendanceId, ctx) {
+  if (typeof attendanceId !== 'string' && typeof attendanceId !== 'number') {
+    return invalidMutationArguments(ctx);
+  }
+  const id = String(attendanceId).trim();
+  if (!id || id.length > 128) return invalidMutationArguments(ctx);
+  return null;
+}
+
+function safeKeySegment(value) {
+  const segment = String(value || '');
+  return /^[A-Za-z0-9_-]{1,128}$/.test(segment) ? segment : '';
+}
+
+function attendancePhotoResult(attendance, checkIn = '') {
+  return {
+    checkIn,
+    checkOut: '',
+    checkInNote: String(attendance.checkin_note || ''),
+    checkOutNote: String(attendance.checkout_note || ''),
+  };
+}
+
+async function sha256Hex(bytes) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 function mutationSessionError(request, env, ctx, { needsEmployee = false } = {}) {
@@ -419,5 +469,184 @@ export async function handleCheckOut(request, env, ctx, args) {
     }, responseHeaders(ctx));
   } catch {
     return attendanceUnavailable(ctx);
+  }
+}
+
+/** Uploads a private check-in selfie for an existing attendance record. */
+export async function handleUploadCheckInSelfie(request, env, ctx, args) {
+  const { session, response } = await mutationSessionError(
+    request,
+    env,
+    ctx,
+    { needsEmployee: true },
+  );
+  if (response) return response;
+
+  const values = legacyAttendanceMutationArgs(args, 2);
+  if (!values) return invalidMutationArguments(ctx);
+  const [attendanceId, dataUri] = values;
+  const idError = photoIdError(attendanceId, ctx);
+  if (idError) return idError;
+  const parsed = parseCheckInSelfieDataUri(dataUri);
+  if (parsed.error) {
+    return rpcFail(parsed.error, { status: parsed.status, headers: responseHeaders(ctx) });
+  }
+  if (!environmentAllowsSyntheticAttendance(env)) return attendanceUnavailable(ctx);
+  if (!hasFilesBucket(env)) return fileUnavailable(ctx);
+
+  const now = requestNow(ctx);
+  if (!now) return fileUnavailable(ctx);
+
+  try {
+    const attendance = await attendancePhotoRecord(env, attendanceId);
+    if (!attendance) {
+      return rpcFail('Absensi tidak ditemukan.', { status: 404, headers: responseHeaders(ctx) });
+    }
+    const denied = authorizationError(session, {
+      permission: 'attendance',
+      targetEmployeeId: attendance.employee_legacy_id,
+    });
+    if (denied) return forbiddenOrUnauthenticated(session, denied, ctx);
+    if (!attendance.checkin_at) {
+      return rpcFail('Check-in belum tercatat.', { status: 409, headers: responseHeaders(ctx) });
+    }
+
+    if (attendance.checkin_file_id) {
+      if (attendance.photo_state === 'active') {
+        return rpcOk({ photoId: attendance.checkin_file_id }, responseHeaders(ctx));
+      }
+      return conflict('Foto check-in sudah memiliki status penyimpanan.', ctx);
+    }
+
+    const employeeSegment = safeKeySegment(attendance.employee_id);
+    const attendanceSegment = safeKeySegment(attendance.id);
+    if (!employeeSegment || !attendanceSegment || !/^\d{4}-\d{2}-\d{2}$/.test(attendance.work_date)) {
+      return fileUnavailable(ctx);
+    }
+
+    const bucketName = filesBucketName(env);
+    if (!bucketName) return fileUnavailable(ctx);
+    const fileId = `attendance_checkin_${attendance.id}`;
+    const objectKey = `attendance/${attendance.work_date.slice(0, 4)}`
+      + `/${attendance.work_date.slice(5, 7)}/${employeeSegment}`
+      + `/${attendanceSegment}/checkin.${parsed.extension}`;
+    const checksum = await sha256Hex(parsed.bytes);
+    const expiresAt = attendanceRetentionExpiry(attendance.work_date);
+    const fileContext = {
+      attendance,
+      fileId,
+      bucketName,
+      objectKey,
+      ownerUserId: session.userId,
+      actorRole: session.role,
+      contentType: parsed.contentType,
+      byteSize: parsed.bytes.byteLength,
+      checksum,
+      now: now.toISOString(),
+      expiresAt,
+    };
+
+    try {
+      const stored = await putFileObject(env, objectKey, parsed.bytes, parsed.contentType);
+      if (!stored || (Number.isFinite(stored.size) && stored.size !== parsed.bytes.byteLength)) {
+        throw new Error('r2_put_failed');
+      }
+    } catch {
+      try {
+        await failCheckInPhoto(env, fileContext);
+      } catch {
+        // Keep the response safe even if D1 cannot record the failed attempt.
+      }
+      await deleteFileObject(env, objectKey).catch(() => {});
+      return rpcFail('Foto check-in gagal disimpan.', {
+        status: 503,
+        headers: responseHeaders(ctx),
+      });
+    }
+
+    try {
+      const linked = await persistCheckInPhoto(env, {
+        ...fileContext,
+        requestId: String(ctx?.requestId || randomId(16)),
+      });
+      if (!linked) {
+        await deleteFileObject(env, objectKey).catch(() => {});
+        return conflict('Foto check-in tidak dapat ditautkan ke absensi.', ctx);
+      }
+      return rpcOk({ photoId: fileId }, responseHeaders(ctx));
+    } catch {
+      try {
+        await failCheckInPhoto(env, fileContext);
+      } catch {
+        // Keep the response safe even if D1 cannot record the failed attempt.
+      }
+      await deleteFileObject(env, objectKey).catch(() => {});
+      return rpcFail('Foto check-in gagal disimpan.', {
+        status: 503,
+        headers: responseHeaders(ctx),
+      });
+    }
+  } catch {
+    return attendanceUnavailable(ctx);
+  }
+}
+
+/** Read an active private R2 check-in selfie as the legacy frontend data URI. */
+export async function handleGetAttendancePhoto(request, env, ctx, args) {
+  const { session, response } = await locationReadSession(request, env, ctx);
+  if (response) return response;
+  const values = legacyAttendanceMutationArgs(args, 1);
+  if (!values) return invalidArguments(ctx);
+  const [attendanceId] = values;
+  const idError = photoIdError(attendanceId, ctx);
+  if (idError) return idError;
+  if (!environmentAllowsSyntheticAttendance(env)) return attendanceUnavailable(ctx);
+  if (!hasFilesBucket(env)) return fileUnavailable(ctx);
+
+  try {
+    const attendance = await attendancePhotoRecord(env, attendanceId);
+    if (!attendance) {
+      return rpcFail('Data absensi tidak ditemukan.', {
+        status: 404,
+        headers: responseHeaders(ctx),
+      });
+    }
+    const denied = authorizationError(session, {
+      permission: 'attendance',
+      targetEmployeeId: attendance.employee_legacy_id,
+    });
+    if (denied) return forbiddenOrUnauthenticated(session, denied, ctx);
+    if (!attendance.checkin_file_id || attendance.photo_state !== 'active'
+        || attendance.photo_purpose !== 'attendance_checkin'
+        || !isSupportedCheckInSelfieMime(attendance.photo_content_type)
+        || Number(attendance.photo_byte_size) > MAX_CHECKIN_SELFIE_BYTES
+        || !attendance.photo_object_key
+        || attendance.photo_bucket_name !== filesBucketName(env)) {
+      return rpcOk(attendancePhotoResult(attendance), responseHeaders(ctx));
+    }
+
+    const object = await getFileObject(env, attendance.photo_object_key);
+    if (!object) return rpcOk(attendancePhotoResult(attendance), responseHeaders(ctx));
+    const bytes = new Uint8Array(await object.arrayBuffer());
+    if (bytes.byteLength !== Number(attendance.photo_byte_size)
+        || !attendance.photo_checksum_sha256
+        || await sha256Hex(bytes) !== attendance.photo_checksum_sha256) {
+      return rpcOk(attendancePhotoResult(attendance), responseHeaders(ctx));
+    }
+    return rpcOk(
+      attendancePhotoResult(
+        attendance,
+        `data:${attendance.photo_content_type};base64,${bytesToBase64(bytes)}`,
+      ),
+      responseHeaders(ctx),
+    );
+  } catch {
+    // Preserve empty photo values when the stored object cannot be read.
+    return rpcOk({
+      checkIn: '',
+      checkOut: '',
+      checkInNote: '',
+      checkOutNote: '',
+    }, responseHeaders(ctx));
   }
 }

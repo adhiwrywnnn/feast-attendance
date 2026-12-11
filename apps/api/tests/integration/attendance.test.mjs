@@ -306,7 +306,7 @@ test('teamAttendanceHistory returns the newest 1000 rows ordered by business dat
   db.close();
 });
 
-test('history RPCs perform no business writes; writes require CSRF and file RPCs remain unimplemented', async () => {
+test('history stays read-only; check-in photo writes require CSRF and photo update remains unimplemented', async () => {
   const db = freshDatabase();
   seedHistoryData(db);
   const env = fakeEnv(db);
@@ -326,11 +326,15 @@ test('history RPCs perform no business writes; writes require CSRF and file RPCs
     assert.equal(response.status, 403, fn);
     assert.equal((await response.json()).ok, false, fn);
   }
-  for (const fn of ['getAttendancePhoto', 'updateAttendancePhoto', 'uploadCheckInSelfie']) {
-    const response = await rpc(env, fn, [null], cookie);
-    assert.equal(response.status, 501, fn);
-    assert.equal((await response.json()).ok, false, fn);
-  }
+  const photoRead = await rpc(env, 'getAttendancePhoto', [null], cookie);
+  assert.equal(photoRead.status, 400, 'photo read is implemented and validates its ID');
+  assert.equal((await photoRead.json()).ok, false);
+  const photoUpload = await rpc(env, 'uploadCheckInSelfie', [null], cookie);
+  assert.equal(photoUpload.status, 403, 'photo upload requires CSRF');
+  assert.equal((await photoUpload.json()).ok, false);
+  const photoUpdate = await rpc(env, 'updateAttendancePhoto', [null], cookie);
+  assert.equal(photoUpdate.status, 501);
+  assert.equal((await photoUpdate.json()).ok, false);
   const config = await rpc(env, 'getLocationConfig', [null], cookie);
   assert.equal(config.status, 503, 'history fixture has no synthetic office GPS settings');
   assert.equal((await config.json()).ok, false);

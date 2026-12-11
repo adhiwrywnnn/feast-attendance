@@ -125,6 +125,207 @@ export async function attendanceEmployee(env, employeeLegacyId) {
   );
 }
 
+/** Resolve the check-in photo target by its legacy or internal attendance ID. */
+export async function attendancePhotoRecord(env, attendanceId) {
+  requireDatabase(env);
+  return first(
+    env,
+    `SELECT a.id, a.legacy_id, a.employee_id, a.work_date, a.checkin_at,
+            a.checkin_file_id, a.checkin_note, a.checkout_note,
+            e.legacy_id AS employee_legacy_id,
+            f.purpose AS photo_purpose, f.bucket_name AS photo_bucket_name,
+            f.object_key AS photo_object_key, f.content_type AS photo_content_type,
+            f.byte_size AS photo_byte_size, f.checksum_sha256 AS photo_checksum_sha256,
+            f.state AS photo_state
+       FROM attendance_records a
+       JOIN employees e ON e.id = a.employee_id
+       LEFT JOIN file_objects f
+         ON f.id = a.checkin_file_id AND f.purpose = 'attendance_checkin'
+      WHERE a.id = ? OR a.legacy_id = ?
+      LIMIT 1`,
+    [String(attendanceId), String(attendanceId)],
+  );
+}
+
+function fileObjectValues({
+  fileId,
+  bucketName,
+  objectKey,
+  ownerUserId,
+  ownerEmployeeId,
+  contentType,
+  byteSize,
+  checksum,
+  now,
+  expiresAt,
+}) {
+  return [
+    fileId,
+    bucketName,
+    objectKey,
+    ownerUserId,
+    ownerEmployeeId,
+    contentType,
+    byteSize,
+    checksum,
+    now,
+    now,
+    expiresAt,
+  ];
+}
+
+/** Save metadata, activate the verified R2 object, link it, and audit atomically. */
+export async function persistCheckInPhoto(env, {
+  attendance,
+  fileId,
+  bucketName,
+  objectKey,
+  ownerUserId,
+  actorRole,
+  contentType,
+  byteSize,
+  checksum,
+  now,
+  expiresAt,
+  requestId,
+}) {
+  requireDatabase(env);
+  const values = fileObjectValues({
+    fileId,
+    bucketName,
+    objectKey,
+    ownerUserId,
+    ownerEmployeeId: attendance.employee_id,
+    contentType,
+    byteSize,
+    checksum,
+    now,
+    expiresAt,
+  });
+  const results = await transaction(env, [
+    {
+      sql: `INSERT INTO file_objects
+              (id, purpose, bucket_name, object_key, owner_user_id, owner_employee_id,
+               content_type, byte_size, checksum_sha256, state, retention_class,
+               created_at, updated_at, expires_at)
+            SELECT ?, 'attendance_checkin', ?, ?, ?, ?, ?, ?, ?, 'pending_upload',
+                   'selfie', ?, ?, ?
+             WHERE EXISTS (
+               SELECT 1 FROM attendance_records
+                WHERE id = ? AND employee_id = ?
+                  AND COALESCE(checkin_at, '') <> ''
+                  AND (checkin_file_id IS NULL OR checkin_file_id = ?)
+             )
+            ON CONFLICT(id) DO UPDATE SET
+              bucket_name = excluded.bucket_name,
+              object_key = excluded.object_key,
+              owner_user_id = excluded.owner_user_id,
+              owner_employee_id = excluded.owner_employee_id,
+              content_type = excluded.content_type,
+              byte_size = excluded.byte_size,
+              checksum_sha256 = excluded.checksum_sha256,
+              state = 'pending_upload',
+              retention_class = excluded.retention_class,
+              updated_at = excluded.updated_at,
+              expires_at = excluded.expires_at,
+              deleted_at = NULL`,
+      params: [
+        ...values,
+        attendance.id,
+        attendance.employee_id,
+        fileId,
+      ],
+    },
+    {
+      sql: `UPDATE file_objects
+               SET state = 'active', updated_at = ?
+             WHERE id = ? AND bucket_name = ? AND object_key = ?
+               AND state = 'pending_upload'`,
+      params: [now, fileId, bucketName, objectKey],
+    },
+    {
+      sql: `UPDATE attendance_records
+               SET checkin_file_id = ?, updated_at = ?, version = version + 1
+             WHERE id = ? AND employee_id = ?
+               AND COALESCE(checkin_at, '') <> ''
+               AND (checkin_file_id IS NULL OR checkin_file_id = ?)`,
+      params: [fileId, now, attendance.id, attendance.employee_id, fileId],
+    },
+    {
+      sql: `INSERT INTO audit_events
+              (id, occurred_at, actor_user_id, actor_role, action, target_type,
+               target_id, request_id, summary, created_at)
+            SELECT ?, ?, ?, ?, 'ATTENDANCE_PHOTO_UPLOADED', 'attendance_record',
+                   ?, ?, 'Foto check-in tersimpan.', ?
+             WHERE EXISTS (
+               SELECT 1 FROM attendance_records a
+               JOIN file_objects f ON f.id = a.checkin_file_id AND f.state = 'active'
+                WHERE a.id = ? AND a.checkin_file_id = ?
+             )
+            ON CONFLICT(id) DO NOTHING`,
+      params: [
+        `attendance_photo_audit_${attendance.id}`,
+        now,
+        ownerUserId,
+        actorRole,
+        attendance.id,
+        requestId,
+        now,
+        attendance.id,
+        fileId,
+      ],
+    },
+  ]);
+  return Number(results?.[2]?.meta?.changes ?? results?.[2]?.changes ?? 0) === 1;
+}
+
+/** Record a failed R2 upload without ever storing the submitted bytes. */
+export async function failCheckInPhoto(env, {
+  attendance,
+  fileId,
+  bucketName,
+  objectKey,
+  ownerUserId,
+  contentType,
+  byteSize,
+  checksum,
+  now,
+  expiresAt,
+}) {
+  requireDatabase(env);
+  await env.DB.prepare(
+    `INSERT INTO file_objects
+       (id, purpose, bucket_name, object_key, owner_user_id, owner_employee_id,
+        content_type, byte_size, checksum_sha256, state, retention_class,
+        created_at, updated_at, expires_at)
+     VALUES (?, 'attendance_checkin', ?, ?, ?, ?, ?, ?, ?, 'failed', 'selfie', ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       bucket_name = excluded.bucket_name,
+       object_key = excluded.object_key,
+       owner_user_id = excluded.owner_user_id,
+       owner_employee_id = excluded.owner_employee_id,
+       content_type = excluded.content_type,
+       byte_size = excluded.byte_size,
+       checksum_sha256 = excluded.checksum_sha256,
+       state = 'failed',
+       updated_at = excluded.updated_at,
+       expires_at = excluded.expires_at`,
+  ).bind(
+    ...fileObjectValues({
+      fileId,
+      bucketName,
+      objectKey,
+      ownerUserId,
+      ownerEmployeeId: attendance.employee_id,
+      contentType,
+      byteSize,
+      checksum,
+      now,
+      expiresAt,
+    }),
+  ).run();
+}
+
 /** Resolve today's roster code the same way AttendanceService.gs resolves ShiftMaster. */
 export async function attendanceShiftForDate(env, employeeId, workDate) {
   requireDatabase(env);

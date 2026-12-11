@@ -57,6 +57,8 @@ import {
   handleReverseGeocode,
   handleMyAttendanceHistory,
   handleTeamAttendanceHistory,
+  handleUploadCheckInSelfie,
+  handleGetAttendancePhoto,
 } from '../modules/attendance/handler.mjs';
 import {
   handleGetRoster,
@@ -235,6 +237,12 @@ async function rpcRoute({ request, env, ctx }) {
   }
   if (parsed.fn === 'checkOut') {
     return handleCheckOut(request, env, ctx, parsed.args);
+  }
+  if (parsed.fn === 'uploadCheckInSelfie') {
+    return handleUploadCheckInSelfie(request, env, ctx, parsed.args);
+  }
+  if (parsed.fn === 'getAttendancePhoto') {
+    return handleGetAttendancePhoto(request, env, ctx, parsed.args);
   }
   if (parsed.fn === 'setShift') {
     return handleSetShift(request, env, ctx, parsed.args);
