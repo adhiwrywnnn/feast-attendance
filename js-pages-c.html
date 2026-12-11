@@ -5,34 +5,34 @@
        ========================================================= */
     function renderAdministration(main) {
       main.innerHTML = `
-    <div class="page-head"><div><h1>Administration</h1><div class="sub">Users, Departments, Positions, Shift Master, System Settings</div></div></div>
+    <div class="page-head"><div><h1>Administrasi</h1><div class="sub">Pengguna, departemen, posisi, shift, pengumuman, dan pengaturan sistem</div></div></div>
     <div class="tabs">
-      <div class="tab active" data-tab="users">Users</div>
-      <div class="tab" data-tab="departments">Departments</div>
-      <div class="tab" data-tab="positions">Positions</div>
-      <div class="tab" data-tab="shifts">Shift Master</div>
-      <div class="tab" data-tab="announcements">Announcements</div>
-      <div class="tab" data-tab="settings">System Settings</div>
-      <div class="tab" data-tab="leave">Leave Quota</div>
+      <div class="tab active" data-tab="users">Pengguna</div>
+      <div class="tab" data-tab="departments">Departemen</div>
+      <div class="tab" data-tab="positions">Posisi</div>
+      <div class="tab" data-tab="shifts">Shift</div>
+      <div class="tab" data-tab="announcements">Pengumuman</div>
+      <div class="tab" data-tab="settings">Pengaturan</div>
+      <div class="tab" data-tab="leave">Kuota Cuti</div>
     </div>
     <div class="card" id="admin-tab-body"></div>`;
       const panels = {
         users() {
-          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>System Users</h3><button class="btn btn-primary btn-sm" id="btn-add-user">${ic('plus')}<span>Tambah User</span></button></div><div id="ad-users"></div>`;
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Pengguna Sistem</h3><button class="btn btn-primary btn-sm" id="btn-add-user">${ic('plus')}<span>Tambah Pengguna</span></button></div><div id="ad-users"></div>`;
           const dt = DataTable($('#ad-users'), {
             columns: [
               { key: 'fullName', label: 'Nama', sortable: true },
-              { key: 'username', label: 'Username', sortable: true, render: r => `<span class="mono">${r.username}</span>` },
-              { key: 'role', label: 'Role', render: r => `<span class="badge badge-info">${ROLE_LABEL[r.role]}</span>` },
+              { key: 'username', label: 'Nama pengguna', sortable: true, render: r => `<span class="mono">${r.username}</span>` },
+              { key: 'role', label: 'Peran', render: r => `<span class="badge badge-info">${ROLE_LABEL[r.role]}</span>` },
               { key: 'department', label: 'Departemen' },
               { key: 'active', label: 'Status', render: r => r.active ? `<span class="badge badge-success">Aktif</span>` : `<span class="badge badge-danger">Nonaktif</span>` },
-              { key: '_actions', label: '', render: r => `<div class="dt-row-actions"><button class="btn btn-ghost btn-icon" data-reset="${r.username}" title="Reset Password">${ic('settings')}</button></div>` }
+              { key: '_actions', label: '', render: r => `<div class="dt-row-actions"><button class="btn btn-ghost btn-icon" data-reset="${r.username}" title="Atur ulang kata sandi">${ic('settings')}</button></div>` }
             ], data: [], loading: true,
             afterRender() {
               $$('[data-reset]', $('#ad-users')).forEach(b => b.onclick = () => {
                 const restore = setBtnLoading(b, true, '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div>');
                 AdminService.resetPassword(b.dataset.reset).then(res => {
-                  Modal.open({ title: 'Password Direset', bodyHtml: `<p>Password sementara untuk <b>${b.dataset.reset}</b>:</p><p class="mono" style="font-size:18px;font-weight:700;">${res.tempPassword}</p><p class="text-2" style="font-size:12px;">Sampaikan ke user secara langsung — tidak dikirim otomatis.</p>`, actions: [{ label: 'Tutup', cls: 'btn-outline' }] });
+                  Modal.open({ title: 'Kata sandi diatur ulang', bodyHtml: `<p>Kata sandi sementara untuk <b>${b.dataset.reset}</b>:</p><p class="mono" style="font-size:18px;font-weight:700;">${res.tempPassword}</p><p class="text-2" style="font-size:13px;">Sampaikan langsung kepada pengguna — kata sandi tidak dikirim otomatis.</p>`, actions: [{ label: 'Tutup', cls: 'btn-outline' }] });
                 }).catch(err => Toast.show('error', err.message)).finally(() => restore());
               });
             }
@@ -42,10 +42,10 @@
           $('#btn-add-user').onclick = () => AdminService.departments().then(depts => Modal.open({
             title: 'Tambah User', bodyHtml: `
         <div class="field"><label>Nama Lengkap</label><input class="input" id="au-name"></div>
-        <div class="field"><label>Username</label><input class="input" id="au-username"></div>
+        <div class="field"><label>Nama pengguna</label><input class="input" id="au-username"></div>
         <div class="field"><label>Departemen</label><select class="select" id="au-department"><option value="">— Pilih departemen —</option>${depts.filter(d => d.active).map(d => `<option value="${escapeHtml(d.name)}">${escapeHtml(d.name)}</option>`).join('')}</select></div>
         <div class="field"><label>Role</label><select class="select" id="au-role">${Object.keys(ROLE_LABEL).map(r => `<option value="${r}">${ROLE_LABEL[r]}</option>`).join('')}</select></div>
-        <div class="field"><label>Password</label><input class="input" type="text" id="au-password" placeholder="Kosongkan untuk password acak otomatis"><div class="field-err" id="au-password-err">Password minimal 6 karakter.</div></div>`,
+        <div class="field"><label>Kata sandi</label><input class="input" type="text" id="au-password" placeholder="Kosongkan untuk membuat kata sandi acak"><div class="field-err" id="au-password-err">Kata sandi minimal 6 karakter.</div></div>`,
             actions: [{ label: 'Batal', cls: 'btn-outline' }, {
               label: 'Simpan', cls: 'btn-primary', close: false, onClick: (btn) => {
                 const username = $('#au-username').value.trim(), fullName = $('#au-name').value.trim(), role = $('#au-role').value;
@@ -56,7 +56,7 @@
                 const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Menyimpan...</span>');
                 AdminService.addUser({ username, fullName, role, department: department || undefined, password: password || undefined }).then(res => {
                   Modal.close();
-                  Modal.open({ title: 'User Ditambahkan', bodyHtml: `<p>Password untuk <b>${res.username}</b>:</p><p class="mono" style="font-size:18px;font-weight:700;">${res.tempPassword}</p><p class="text-2" style="font-size:12px;">${password ? 'Password sesuai yang diinput.' : 'Password dibuat otomatis — sampaikan ke user secara langsung.'}</p>`, actions: [{ label: 'Tutup', cls: 'btn-outline' }] });
+                  Modal.open({ title: 'Pengguna ditambahkan', bodyHtml: `<p>Kata sandi untuk <b>${res.username}</b>:</p><p class="mono" style="font-size:18px;font-weight:700;">${res.tempPassword}</p><p class="text-2" style="font-size:13px;">${password ? 'Kata sandi sesuai yang dimasukkan.' : 'Kata sandi dibuat otomatis — sampaikan langsung kepada pengguna.'}</p>`, actions: [{ label: 'Tutup', cls: 'btn-outline' }] });
                   loadUsers();
                 }).catch(err => { Toast.show('error', err.message); restore(); });
               }
@@ -64,7 +64,7 @@
           })).catch(err => Toast.show('error', err.message));
         },
         departments() {
-          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Departments</h3></div><div id="ad-dept"></div>`;
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Departemen</h3></div><div id="ad-dept"></div>`;
           const dt = DataTable($('#ad-dept'), {
             columns: [
               { key: 'name', label: 'Nama Departemen', sortable: true },
@@ -74,7 +74,7 @@
           AdminService.departments().then(d => dt.setData(d)).catch(err => Toast.show('error', err.message));
         },
         positions() {
-          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Positions</h3></div><div id="ad-pos"></div>`;
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Posisi</h3></div><div id="ad-pos"></div>`;
           const dt = DataTable($('#ad-pos'), {
             columns: [
               { key: 'name', label: 'Nama Posisi', sortable: true },
@@ -85,7 +85,7 @@
           AdminService.positions().then(d => dt.setData(d)).catch(err => Toast.show('error', err.message));
         },
         shifts() {
-          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Shift Master</h3><button class="btn btn-primary btn-sm" id="btn-add-shift">${ic('plus')}<span>Tambah Shift</span></button></div><div id="ad-shift"></div>`;
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Data Shift</h3><button class="btn btn-primary btn-sm" id="btn-add-shift">${ic('plus')}<span>Tambah Shift</span></button></div><div id="ad-shift"></div>`;
           const dt = DataTable($('#ad-shift'), {
             columns: [
               { key: 'code', label: 'Kode', sortable: true, render: r => `<span class="mono" style="font-weight:700;">${r.code}</span>` },
@@ -123,7 +123,7 @@
           });
         },
         announcements() {
-          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Announcements</h3><button class="btn btn-primary btn-sm" id="btn-add-ann">${ic('plus')}<span>Buat Pengumuman</span></button></div><div id="ad-ann"></div>`;
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Pengumuman</h3><button class="btn btn-primary btn-sm" id="btn-add-ann">${ic('plus')}<span>Buat Pengumuman</span></button></div><div id="ad-ann"></div>`;
           let allAnns = [];
           let deptListAnn = [];
           AdminService.departments().then(d => { deptListAnn = d.filter(x=>x.active); }).catch(()=>{});
@@ -250,7 +250,7 @@
           $('#btn-add-ann').onclick=()=> openAnnModal(null);
         },
         announcements() {
-          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Announcements</h3><button class="btn btn-primary btn-sm" id="btn-add-ann">${ic('plus')}<span>Buat Pengumuman</span></button></div><div id="ad-ann"></div>`;
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Pengumuman</h3><button class="btn btn-primary btn-sm" id="btn-add-ann">${ic('plus')}<span>Buat Pengumuman</span></button></div><div id="ad-ann"></div>`;
           let allAnns = [];
           let deptListAnn = [];
           AdminService.departments().then(d => { deptListAnn = d.filter(x=>x.active); }).catch(()=>{});
@@ -394,7 +394,7 @@
           $('#btn-add-ann').onclick=()=> openAnnModal(null);
         },
         announcements() {
-          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Announcements</h3><button class="btn btn-primary btn-sm" id="btn-add-ann">${ic('plus')}<span>Buat Pengumuman</span></button></div><div id="ad-ann"></div>`;
+          const body = $('#admin-tab-body'); body.innerHTML = `<div class="card-head"><h3>Pengumuman</h3><button class="btn btn-primary btn-sm" id="btn-add-ann">${ic('plus')}<span>Buat Pengumuman</span></button></div><div id="ad-ann"></div>`;
           let allAnns = [];
           let deptListAnn = [];
           AdminService.departments().then(d => { deptListAnn = d.filter(x=>x.active); }).catch(()=>{});
@@ -544,29 +544,53 @@
           AdminService.getSettings().then(s => {
             if (!s || typeof s !== 'object') { body.innerHTML = '<div class="card-body"><div class="text-2">Pengaturan tidak bisa dimuat. Muat ulang halaman (Ctrl+Shift+R) dan coba lagi.</div></div>'; return; }
             const mt = s.maintenance_mode === 'true' || s.maintenance_mode === true;
-            body.innerHTML = `
-          <div class="card-body">
-          <div class="field"><label>Radius GPS Absensi (meter)</label><input class="input" id="st-radius" value="${s.gps_radius_m || 100}" style="max-width:180px;"></div>
-          <div class="grid grid-2" style="gap:var(--sp-4);">
-            <div class="field"><label>Latitude Kantor</label><input class="input" type="number" step="any" id="st-lat" value="${s.restaurant_lat != null && s.restaurant_lat !== '' ? s.restaurant_lat : -8.8188761}"></div>
-            <div class="field"><label>Longitude Kantor</label><input class="input" type="number" step="any" id="st-lng" value="${s.restaurant_lng != null && s.restaurant_lng !== '' ? s.restaurant_lng : 115.1156128}"></div>
-          </div>
-          <div class="field"><label>Toleransi Keterlambatan (menit)</label><input class="input" id="st-tolerance" value="${s.late_tolerance_min || 15}" style="max-width:180px;"></div>
-          <div class="field"><label>Perbarui Status Telat Catatan Lama</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Hitung ulang status Late/On Time memakai ShiftMaster &amp; toleransi terbaru (mis. setelah jam mulai shift dikoreksi di spreadsheet).</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><input type="date" class="input" id="st-recalc-from" style="max-width:170px;"><span class="text-2">s/d</span><input type="date" class="input" id="st-recalc-to" style="max-width:170px;"><button class="btn btn-outline" id="btn-recalc-status">${ic('clock')}<span>Hitung Ulang</span></button></div></div>
-          <div class="field"><label>Perbaiki Format Tanggal/Jam ISO</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Ubah tanggal/jam di Attendance &amp; Requests yang masih berformat ISO menjadi normal (YYYY-MM-DD &amp; HH:MM).</div><button class="btn btn-outline" id="btn-repair-iso">${ic('clock')}<span>Perbaiki Data Sekarang</span></button></div>
-          <div class="field"><label>Audit Konsistensi Absensi</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Cari baris Attendance yang tidak konsisten: selfie di Drive tapi tanpa clock-in, baris tanpa jam, atau jam lengkap tanpa foto. Baris sebelum tanggal cutoff (data migrasi) diabaikan.</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span class="text-2" style="font-size:12px;">Abaikan data lama ≤</span><input type="date" class="input" id="st-audit-cutoff" value="${s.audit_legacy_cutoff || '2026-08-07'}" style="max-width:170px;"><button class="btn btn-outline" id="btn-audit-att">${ic('search')}<span>Audit Sekarang</span></button></div></div>
-          <div class="field"><label>Isi Otomatis Hari Libur / Off / PH / Cuti / On-Call</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Setiap hari pada jam yang diatur, sistem membaca Roster dan membuat baris Attendance untuk karyawan yang kodenya ada di daftar, jadi report lengkap tanpa clock-in. Baris tidak dibuat ganda &amp; akan di-upgrade jika karyawan ternyata clock-in.</div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div class="toggle ${s.auto_fill_enabled === 'true' || s.auto_fill_enabled === true ? 'on' : ''}" id="st-autofill-enable" title="Aktifkan isi otomatis"></div><span class="text-2">Aktif</span></div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:var(--sp-2);"><span class="text-2" style="font-size:12px;">Jam (0–23):</span><input class="input" id="st-autofill-hour" value="${s.auto_fill_hour != null ? s.auto_fill_hour : 10}" style="max-width:80px;"><span class="text-2" style="font-size:12px;">Kode:</span><input class="input" id="st-autofill-codes" value="${s.auto_fill_codes || 'OFF,EXOFF,DC,PH,AL,UPL,ON'}" style="min-width:240px;"></div></div>
-          <div class="field"><label>Isi Otomatis Sekarang (Backfill)</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Jalankan pengisian manual untuk rentang tanggal (mis. periode yang sudah lewat).</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><input type="date" class="input" id="st-autofill-from" style="max-width:170px;"><span class="text-2">s/d</span><input type="date" class="input" id="st-autofill-to" style="max-width:170px;"><button class="btn btn-outline" id="btn-run-autofill">${ic('clock')}<span>Isi Sekarang</span></button></div></div>
-          <div class="field"><label>Folder Drive &mdash; Foto Profil</label><input class="input" id="st-drive-profile" value="${s.drive_profile_folder_id || ''}" placeholder="ID folder (dari URL Drive). Kosongkan = otomatis dibuat."></div>
-          <div class="field"><label>Folder Drive &mdash; Surat Dokter (Sick Leave)</label><input class="input" id="st-drive-sick" value="${s.drive_sickleave_folder_id || ''}" placeholder="ID folder (dari URL Drive). Kosongkan = otomatis dibuat."></div>
-          <div class="field"><label>Folder Drive &mdash; Selfie Absensi</label><input class="input" id="st-drive-selfie" value="${s.attendance_selfie_folder_id || ''}" placeholder="ID folder (dari URL Drive). Kosongkan = otomatis dibuat."></div>
-          <div class="text-2" style="font-size:12px;">Cara ambil ID folder: buka folder di Google Drive &rarr; salin bagian ID di URL (<span class="mono">drive.google.com/drive/folders/&lt;ID&gt;</span>). Foto profil, surat dokter, &amp; selfie absensi disimpan di Drive, bukan di sel spreadsheet.</div>
-          <div class="field"><label>Pengaturan Payroll</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Komponen payroll (income/deduction), aset slip gaji (logo, tanda tangan, font), identitas slip (penandatangan, perusahaan, lokasi) &mdash; dibuka di modal terpisah.</div><button class="btn btn-outline" id="btn-open-payroll-settings">${ic('settings')}<span>Buka Payroll Settings</span></button></div>
-          <div class="field"><label>Penyimpanan Selfie Absensi</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Selfie dari periode yang sudah selesai otomatis dihapus permanen saat clock-in pertama di periode baru. Jalankan pembersihan sekarang:</div><button class="btn btn-outline" id="btn-cleanup-selfies">${ic('delete')}<span>Bersihkan Foto Absensi Lama</span></button></div>
-          <div class="field"><label>Backfill Request Lewat</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Approved lewat tapi attendance belum kecatet — <b>hanya Early Leave</b> untuk sementara. Pilih periode (26-25) atau kosongkan untuk semua lewat.</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><input class="input" type="month" id="backfill-month" style="max-width:170px;"><button class="btn btn-outline" id="btn-backfill-preview">${ic('search')}<span>Preview Early Leave</span></button><button class="btn btn-outline" id="btn-backfill-run">${ic('clock')}<span>Jalankan Early Leave</span></button><span class="text-2" style="font-size:11px;" id="backfill-hint"></span></div><div class="text-2" style="font-size:11px;margin-top:6px;color:var(--c-text-2);" id="backfill-result"></div></div>
-          <div class="field"><label>Diagnostik Push Notification</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Cek konfigurasi push, lihat device yang terdaftar, dan kirim uji coba ke akun Anda sendiri. Announcement memakai mekanisme yang sama &mdash; kalau "Sinkron Worker" gagal, semua push (termasuk announcement) tidak terkirim.</div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-outline" id="btn-push-health">${ic('search')}<span>Cek Konfigurasi</span></button><button class="btn btn-outline" id="btn-push-subs">${ic('employee')}<span>Daftar Device</span></button><button class="btn btn-outline" id="btn-push-test">${ic('announcement')}<span>Kirim Uji</span></button></div><div id="push-diag-out" style="margin-top:var(--sp-3);"></div></div>
-          <div class="field" style="margin-top:6px;"><label>Mode Maintenance</label><div style="display:flex;align-items:center;gap:10px;"><div class="toggle ${mt ? 'on' : ''}" id="st-maintenance" title="Aktifkan mode maintenance"></div><div class="text-2" style="font-size:12px;">Saat aktif, semua pengguna melihat halaman pemeliharaan dan halaman menyegarkan otomatis saat mode dimatikan.</div></div></div>
-          <button class="btn btn-primary" id="btn-save-settings">${ic('save')}<span>Simpan Pengaturan</span></button>
+          body.innerHTML = `
+          <div class="card-body admin-settings">
+            <section class="admin-settings-group">
+              <h3>Aturan Kehadiran</h3>
+              <p>Lokasi kantor dan toleransi waktu yang digunakan saat mencatat kehadiran.</p>
+              <div class="field"><label>Radius GPS Absensi (meter)</label><input class="input" id="st-radius" value="${s.gps_radius_m || 100}" style="max-width:180px;"></div>
+              <div class="grid grid-2" style="gap:var(--sp-4);">
+                <div class="field"><label>Latitude Kantor</label><input class="input" type="number" step="any" id="st-lat" value="${s.restaurant_lat != null && s.restaurant_lat !== '' ? s.restaurant_lat : -8.8188761}"></div>
+                <div class="field"><label>Longitude Kantor</label><input class="input" type="number" step="any" id="st-lng" value="${s.restaurant_lng != null && s.restaurant_lng !== '' ? s.restaurant_lng : 115.1156128}"></div>
+              </div>
+              <div class="field"><label>Toleransi Keterlambatan (menit)</label><input class="input" id="st-tolerance" value="${s.late_tolerance_min || 15}" style="max-width:180px;"></div>
+            </section>
+            <section class="admin-settings-group">
+              <h3>Pengisian Kehadiran Otomatis</h3>
+              <p>Membuat catatan kehadiran untuk kode jadwal tertentu pada waktu yang ditentukan.</p>
+              <div class="field"><label>Isi Otomatis Hari Libur / OFF / PH / Cuti / On-call</label><div class="text-2" style="font-size:13px;margin-bottom:var(--sp-2);">Sistem membaca roster setiap hari dan membuat catatan untuk kode yang dipilih. Catatan tidak dibuat ganda dan akan diperbarui jika karyawan ternyata melakukan absensi.</div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div class="toggle ${s.auto_fill_enabled === 'true' || s.auto_fill_enabled === true ? 'on' : ''}" id="st-autofill-enable" title="Aktifkan isi otomatis"></div><span class="text-2">Aktif</span></div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:var(--sp-2);"><span class="text-2" style="font-size:13px;">Jam (0–23):</span><input class="input" id="st-autofill-hour" value="${s.auto_fill_hour != null ? s.auto_fill_hour : 10}" style="max-width:80px;"><span class="text-2" style="font-size:13px;">Kode:</span><input class="input" id="st-autofill-codes" value="${s.auto_fill_codes || 'OFF,EXOFF,DC,PH,AL,UPL,ON'}" style="min-width:240px;"></div></div>
+            </section>
+            <section class="admin-settings-group">
+              <h3>Penyimpanan dan Penggajian</h3>
+              <div class="field"><label>Folder Drive &mdash; Foto Profil</label><input class="input" id="st-drive-profile" value="${s.drive_profile_folder_id || ''}" placeholder="ID folder dari URL Drive. Kosongkan untuk dibuat otomatis."></div>
+              <div class="field"><label>Folder Drive &mdash; Surat Dokter (Cuti Sakit)</label><input class="input" id="st-drive-sick" value="${s.drive_sickleave_folder_id || ''}" placeholder="ID folder dari URL Drive. Kosongkan untuk dibuat otomatis."></div>
+              <div class="field"><label>Folder Drive &mdash; Selfie Absensi</label><input class="input" id="st-drive-selfie" value="${s.attendance_selfie_folder_id || ''}" placeholder="ID folder dari URL Drive. Kosongkan untuk dibuat otomatis."></div>
+              <div class="text-2" style="font-size:13px;">Untuk mengambil ID, buka folder Google Drive dan salin ID pada URL (<span class="mono">drive.google.com/drive/folders/&lt;ID&gt;</span>). Foto disimpan di Drive, bukan di spreadsheet.</div>
+              <div class="field"><label>Pengaturan Penggajian</label><div class="text-2" style="font-size:13px;margin-bottom:var(--sp-2);">Komponen pendapatan/potongan, aset slip gaji, serta identitas penandatangan dan perusahaan.</div><button class="btn btn-outline" id="btn-open-payroll-settings">${ic('settings')}<span>Buka Pengaturan Penggajian</span></button></div>
+            </section>
+            <section class="admin-settings-group">
+              <h3>Notifikasi Push</h3>
+              <div class="field"><label>Diagnostik Notifikasi Push</label><div class="text-2" style="font-size:13px;margin-bottom:var(--sp-2);">Periksa konfigurasi, lihat perangkat yang terdaftar, atau kirim uji coba ke akun Anda. Pengumuman menggunakan layanan push yang sama.</div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-outline" id="btn-push-health">${ic('search')}<span>Periksa Konfigurasi</span></button><button class="btn btn-outline" id="btn-push-subs">${ic('employee')}<span>Daftar Perangkat</span></button><button class="btn btn-outline" id="btn-push-test">${ic('announcement')}<span>Kirim Uji Coba</span></button></div><div id="push-diag-out" style="margin-top:var(--sp-3);"></div></div>
+            </section>
+            <details class="admin-settings-advanced">
+              <summary>Operasi lanjutan</summary>
+              <p>Berisi tindakan yang dapat mengubah data historis, menghapus berkas, atau membatasi akses ke aplikasi.</p>
+              <section class="admin-settings-group">
+                <h3>Perbaikan dan Audit Data</h3>
+                <div class="field"><label>Perbarui Status Terlambat pada Catatan Lama</label><div class="text-2" style="font-size:13px;margin-bottom:var(--sp-2);">Hitung ulang status terlambat/tepat waktu memakai data shift dan toleransi terbaru.</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><input type="date" class="input" id="st-recalc-from" style="max-width:170px;"><span class="text-2">s/d</span><input type="date" class="input" id="st-recalc-to" style="max-width:170px;"><button class="btn btn-outline" id="btn-recalc-status">${ic('clock')}<span>Hitung Ulang</span></button></div></div>
+                <div class="field"><label>Perbaiki Format Tanggal/Jam ISO</label><div class="text-2" style="font-size:13px;margin-bottom:var(--sp-2);">Ubah tanggal dan jam pada lembar Attendance dan Requests dari format ISO menjadi YYYY-MM-DD dan HH:MM.</div><button class="btn btn-outline" id="btn-repair-iso">${ic('clock')}<span>Perbaiki Data Sekarang</span></button></div>
+                <div class="field"><label>Audit Konsistensi Absensi</label><div class="text-2" style="font-size:13px;margin-bottom:var(--sp-2);">Cari selfie di Drive tanpa catatan masuk, catatan tanpa jam, atau jam lengkap tanpa foto. Data sebelum tanggal batas migrasi diabaikan.</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span class="text-2" style="font-size:13px;">Abaikan data lama hingga</span><input type="date" class="input" id="st-audit-cutoff" value="${s.audit_legacy_cutoff || '2026-08-07'}" style="max-width:170px;"><button class="btn btn-outline" id="btn-audit-att">${ic('search')}<span>Jalankan Audit</span></button></div></div>
+                <div class="field"><label>Isi Otomatis untuk Rentang Tanggal</label><div class="text-2" style="font-size:13px;margin-bottom:var(--sp-2);">Jalankan pengisian manual untuk rentang tanggal tertentu, misalnya periode yang sudah lewat.</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><input type="date" class="input" id="st-autofill-from" style="max-width:170px;"><span class="text-2">s/d</span><input type="date" class="input" id="st-autofill-to" style="max-width:170px;"><button class="btn btn-outline" id="btn-run-autofill">${ic('clock')}<span>Isi Sekarang</span></button></div></div>
+                <div class="field"><label>Perbaiki Pengajuan Lama</label><div class="text-2" style="font-size:13px;margin-bottom:var(--sp-2);">Hanya pengajuan Pulang Awal yang disetujui tetapi belum tercatat pada kehadiran. Pilih periode (tanggal 26–25) atau kosongkan untuk semua periode.</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><input class="input" type="month" id="backfill-month" style="max-width:170px;"><button class="btn btn-outline" id="btn-backfill-preview">${ic('search')}<span>Pratinjau Pulang Awal</span></button><button class="btn btn-outline" id="btn-backfill-run">${ic('clock')}<span>Jalankan Perbaikan</span></button><span class="text-2" style="font-size:12px;" id="backfill-hint"></span></div><div class="text-2" style="font-size:12px;margin-top:6px;color:var(--c-text-2);" id="backfill-result"></div></div>
+              </section>
+              <section class="admin-settings-group">
+                <h3>Foto dan Pemeliharaan Sistem</h3>
+                <div class="field"><label>Retensi Selfie Absensi</label><div class="text-2" style="font-size:13px;margin-bottom:var(--sp-2);">Selfie dari periode yang selesai akan dihapus permanen saat absensi pertama pada periode baru. Anda juga dapat menjalankan pembersihan sekarang.</div><button class="btn btn-outline" id="btn-cleanup-selfies">${ic('delete')}<span>Bersihkan Selfie Lama</span></button></div>
+                <div class="field"><label>Mode Pemeliharaan</label><div style="display:flex;align-items:center;gap:10px;"><div class="toggle ${mt ? 'on' : ''}" id="st-maintenance" title="Aktifkan mode pemeliharaan"></div><div class="text-2" style="font-size:13px;">Saat aktif, semua pengguna melihat halaman pemeliharaan. Aplikasi akan menyegarkan otomatis setelah mode dimatikan.</div></div></div>
+              </section>
+            </details>
+            <button class="btn btn-primary" id="btn-save-settings">${ic('save')}<span>Simpan Pengaturan</span></button>
           </div>`;
             $('#st-autofill-enable').onclick = () => {
               const t = $('#st-autofill-enable');
@@ -578,16 +602,29 @@
             $('#st-maintenance').onclick = () => {
               const t = $('#st-maintenance');
               const next = !t.classList.contains('on');
-              AdminService.updateSettings({ maintenance_mode: next }).then(() => { t.classList.toggle('on'); Toast.show('success', next ? 'Mode maintenance aktif.' : 'Mode maintenance dimatikan.'); })
-                .catch(err => Toast.show('error', err.message));
+              Modal.confirm({
+                title: next ? 'Aktifkan mode pemeliharaan?' : 'Nonaktifkan mode pemeliharaan?',
+                message: next ? 'Semua pengguna akan melihat halaman pemeliharaan dan tidak dapat menggunakan aplikasi sampai mode ini dimatikan.' : 'Pengguna dapat kembali menggunakan aplikasi setelah perubahan ini.',
+                confirmLabel: next ? 'Aktifkan' : 'Nonaktifkan',
+                danger: next,
+                closeOnConfirm: false,
+                onConfirm: btn => {
+                  const restore = setBtnLoading(btn, true, '<div class="spinner"></div><span>Menyimpan...</span>');
+                  AdminService.updateSettings({ maintenance_mode: next })
+                    .then(() => { t.classList.toggle('on', next); Modal.close(); Toast.show('success', next ? 'Mode pemeliharaan aktif.' : 'Mode pemeliharaan dimatikan.'); })
+                    .catch(err => { Toast.show('error', err.message); restore(); });
+                }
+              });
             };
             $('#btn-cleanup-selfies').onclick = () => {
               Modal.confirm({
-                title: 'Bersihkan foto absensi lama?', message: 'Semua selfie dari periode sebelum periode berjalan akan dihapus permanen dari Drive (tidak bisa dikembalikan). Foto periode berjalan tidak tersentuh.', confirmLabel: 'Bersihkan', danger: true, onConfirm: () => {
-                  const btn = $('#btn-cleanup-selfies'); btn.disabled = true; btn.innerHTML = '<div class="spinner"></div><span>Membersihkan...</span>';
+                title: 'Bersihkan selfie absensi lama?', message: 'Semua selfie dari periode sebelum periode berjalan akan dihapus permanen dari Drive dan tidak dapat dipulihkan. Foto periode berjalan tidak tersentuh.', confirmLabel: 'Bersihkan', danger: true, closeOnConfirm: false, onConfirm: modalBtn => {
+                  const restoreModal = setBtnLoading(modalBtn, true, '<div class="spinner"></div><span>Membersihkan...</span>');
+                  const btn = $('#btn-cleanup-selfies'); btn.disabled = true;
                   AdminService.cleanupSelfies()
-                    .then(res => { btn.disabled = false; btn.innerHTML = ic('delete') + '<span>Bersihkan Foto Absensi Lama</span>'; Toast.show('success', res.deleted ? res.deleted + ' file selfie dihapus.' : 'Tidak ada foto lama untuk dihapus.'); })
-                    .catch(err => { btn.disabled = false; btn.innerHTML = ic('delete') + '<span>Bersihkan Foto Absensi Lama</span>'; Toast.show('error', err.message); });
+                    .then(res => { Modal.close(); Toast.show('success', res.deleted ? res.deleted + ' file selfie dihapus.' : 'Tidak ada foto lama untuk dihapus.'); })
+                    .catch(err => { Toast.show('error', err.message); restoreModal(); })
+                    .finally(() => { btn.disabled = false; });
                 }
               });
             };
@@ -638,20 +675,20 @@
                openBtn.disabled = true; openBtn.innerHTML = '<div class="spinner"></div><span>Membuka...</span>';
                Promise.all([PayrollService.components(), AdminService.getSettings()])
                  .then(([pcRes, s2]) => {
-                   openBtn.disabled = false; openBtn.innerHTML = ic('settings') + '<span>Buka Payroll Settings</span>';
+                    openBtn.disabled = false; openBtn.innerHTML = ic('settings') + '<span>Buka Pengaturan Penggajian</span>';
                    const comps = (pcRes && pcRes.components && pcRes.components.length) ? pcRes.components : [];
                    const defaults = (pcRes && pcRes.defaults && pcRes.defaults.length) ? pcRes.defaults : comps;
                    Modal.open({
-                     title: 'Payroll Settings', size: 'lg', bodyHtml: `
+                      title: 'Pengaturan Penggajian', size: 'lg', bodyHtml: `
                    <div class="field"><label>Komponen Payroll (JSON)</label><div class="text-2" style="font-size:12px;margin-bottom:var(--sp-2);">Daftar komponen income/deduction. Setiap entri: <span class="mono">{type:'income'|'deduct', label:'...', key:'...', aliases:['...'], exportKey:'...'}</span>. Urutan menentukan tampilan PDF &amp; template. Tambah komponen baru di sini = template, PDF, import &amp; export otomatis ikut.</div><textarea id="ps-components" class="input mono" rows="12" style="font-family:var(--font-mono);">${escapeHtml(JSON.stringify(comps, null, 2))}</textarea></div>
                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:var(--sp-4);"><button class="btn btn-outline" id="btn-ps-default">${ic('undo')}<span>Gunakan Default</span></button><span class="text-2" style="font-size:12px;" id="ps-comp-status"></span></div>
-                   <div class="grid grid-2" style="gap:var(--sp-4);margin-bottom:var(--sp-4);"><div><div class="text-2" style="font-size:12px;font-weight:600;margin-bottom:var(--sp-2);">Income</div><ol id="ps-preview-income" class="text-2" style="font-size:12px;margin:0;padding-left:18px;line-height:1.8;"></ol></div><div><div class="text-2" style="font-size:12px;font-weight:600;margin-bottom:var(--sp-2);">Deduction</div><ol id="ps-preview-deduct" class="text-2" style="font-size:12px;margin:0;padding-left:18px;line-height:1.8;"></ol></div></div>
+                    <div class="grid grid-2" style="gap:var(--sp-4);margin-bottom:var(--sp-4);"><div><div class="text-2" style="font-size:13px;font-weight:600;margin-bottom:var(--sp-2);">Pendapatan</div><ol id="ps-preview-income" class="text-2" style="font-size:13px;margin:0;padding-left:18px;line-height:1.8;"></ol></div><div><div class="text-2" style="font-size:13px;font-weight:600;margin-bottom:var(--sp-2);">Potongan</div><ol id="ps-preview-deduct" class="text-2" style="font-size:13px;margin:0;padding-left:18px;line-height:1.8;"></ol></div></div>
                    <div class="field" style="border-top:1px solid var(--border);padding-top:var(--sp-4);"><label>Aset Slip Gaji</label><div class="grid grid-2" style="gap:var(--sp-2);"><div class="field"><label class="text-2">Logo (PDF)</label><input class="input" id="ps-logo" value="${s2.payslip_logo_file_id || ''}" placeholder="ID file Drive"></div><div class="field"><label class="text-2">Tanda Tangan (PNG/JPG)</label><input class="input" id="ps-signature" value="${s2.payslip_signature_file_id || ''}" placeholder="ID file Drive"></div><div class="field"><label class="text-2">Font Regular</label><input class="input" id="ps-font-regular" value="${s2.payslip_font_regular_file_id || ''}" placeholder="ID file Drive"></div><div class="field"><label class="text-2">Font Medium</label><input class="input" id="ps-font-medium" value="${s2.payslip_font_medium_file_id || ''}" placeholder="ID file Drive"></div><div class="field"><label class="text-2">Font SemiBold</label><input class="input" id="ps-font-semibold" value="${s2.payslip_font_semibold_file_id || ''}" placeholder="ID file Drive"></div><div class="field"><label class="text-2">Font Bold</label><input class="input" id="ps-font-bold" value="${s2.payslip_font_bold_file_id || ''}" placeholder="ID file Drive"></div></div></div>
                    <div class="field"><label>Upload Aset (Logo/Signature/Font)</label><div class="grid grid-2" style="gap:var(--sp-2);"><input class="input" type="file" accept="image/*" id="ps-inp-logo"><input class="input" type="file" accept="image/*" id="ps-inp-signature"><input class="input" type="file" accept=".ttf,.woff,.woff2" id="ps-inp-font-regular"><input class="input" type="file" accept=".ttf,.woff,.woff2" id="ps-inp-font-medium"><input class="input" type="file" accept=".ttf,.woff,.woff2" id="ps-inp-font-semibold"><input class="input" type="file" accept=".ttf,.woff,.woff2" id="ps-inp-font-bold"></div><button class="btn btn-outline" id="btn-ps-upload-assets" style="margin-top:var(--sp-2);">${ic('save')}<span>Upload ke Drive</span></button></div>
                    <div class="grid grid-2" style="gap:var(--sp-2);"><div class="field"><label class="text-2">Penandatangan</label><input class="input" id="ps-penandatangan" value="${escapeHtml(s2.payslip_penandatangan || '')}"></div><div class="field"><label class="text-2">Perusahaan</label><input class="input" id="ps-perusahaan" value="${escapeHtml(s2.payslip_perusahaan || 'Feast Uluwatu')}"></div><div class="field"><label class="text-2">Lokasi</label><input class="input" id="ps-lokasi" value="${escapeHtml(s2.payslip_lokasi || 'Badung')}"></div></div>`,
                      actions: [
                        { label: 'Batal', cls: 'btn-outline' },
-                       { label: 'Simpan Payroll Settings', cls: 'btn-primary', close: false, onClick: () => savePayrollSettingsModal_() }
+                        { label: 'Simpan Pengaturan Penggajian', cls: 'btn-primary', close: false, onClick: () => savePayrollSettingsModal_() }
                      ]
                    });
                    const preview = () => {
@@ -691,11 +728,11 @@
                      });
                      if (!tasks.length) { Toast.show('error', 'Pilih minimal satu file (logo, tanda tangan, atau font).'); return; }
                      const btn = $('#btn-ps-upload-assets'); btn.disabled = true; btn.innerHTML = '<div class="spinner"></div><span>Upload...';
-                     Promise.all(tasks).then(() => { btn.disabled = false; btn.innerHTML = ic('save') + '<span>Upload ke Drive</span>'; Toast.show('success', 'Aset berhasil di-upload. Klik "Simpan Payroll Settings".'); })
+                      Promise.all(tasks).then(() => { btn.disabled = false; btn.innerHTML = ic('save') + '<span>Unggah ke Drive</span>'; Toast.show('success', 'Aset berhasil diunggah. Klik "Simpan Pengaturan Penggajian".'); })
                        .catch(err => { btn.disabled = false; btn.innerHTML = ic('save') + '<span>Upload ke Drive</span>'; Toast.show('error', err.message); });
                    };
                  })
-                 .catch(err => { openBtn.disabled = false; openBtn.innerHTML = ic('settings') + '<span>Buka Payroll Settings</span>'; Toast.show('error', err.message); });
+                  .catch(err => { openBtn.disabled = false; openBtn.innerHTML = ic('settings') + '<span>Buka Pengaturan Penggajian</span>'; Toast.show('error', err.message); });
              };
              function savePayrollSettingsModal_() {
                let comps;
@@ -707,7 +744,7 @@
                const saveBtn = $$('#modal-foot button').pop();
                if (!saveBtn) return;
                saveBtn.disabled = true; saveBtn.innerHTML = '<div class="spinner"></div><span>Menyimpan...</span>';
-               AdminService.updateSettings({
+                AdminService.updateSettings({
                  payroll_components: JSON.stringify(comps),
                  payslip_logo_file_id: $('#ps-logo').value.trim(),
                  payslip_signature_file_id: $('#ps-signature').value.trim(),
@@ -719,8 +756,8 @@
                  payslip_perusahaan: $('#ps-perusahaan').value.trim(),
                  payslip_lokasi: $('#ps-lokasi').value.trim()
                })
-                 .then(() => { Toast.show('success', 'Payroll settings disimpan. Template & PDF mengikuti daftar komponen.'); Modal.close(); })
-                 .catch(err => { saveBtn.disabled = false; saveBtn.innerHTML = '<span>Simpan Payroll Settings</span>'; Toast.show('error', err.message); });
+                  .then(() => { Toast.show('success', 'Pengaturan penggajian disimpan. Template dan PDF mengikuti daftar komponen.'); Modal.close(); })
+                  .catch(err => { saveBtn.disabled = false; saveBtn.innerHTML = '<span>Simpan Pengaturan Penggajian</span>'; Toast.show('error', err.message); });
              }
              $('#btn-recalc-status').onclick = () => {
               const from = $('#st-recalc-from').value, to = $('#st-recalc-to').value;
@@ -876,16 +913,16 @@
        ========================================================= */
     function renderAuditLog(main) {
       main.innerHTML = `
-    <div class="page-head"><div><h1>Audit Log</h1><div class="sub">Log aktivitas sistem &middot; read-only</div></div></div>
+    <div class="page-head"><div><h1>Log Audit</h1><div class="sub">Riwayat aktivitas sistem &middot; hanya baca</div></div></div>
     <div class="card"><div id="audit-table"></div></div>`;
       let allData = [];
       const dt = DataTable($('#audit-table'), {
         columns: [
           { key: 'timestamp', label: 'Waktu', sortable: true, render: r => `<span class="mono">${fmtDateTime(r.timestamp)}</span>` },
-          { key: 'actor', label: 'Actor', sortable: true },
-          { key: 'role', label: 'Role', render: r => `<span class="badge badge-neutral">${ROLE_LABEL[r.role]}</span>` },
-          { key: 'action', label: 'Action', render: r => `<span class="mono" style="font-size:11.5px;">${r.action}</span>` },
-          { key: 'target', label: 'Target' },
+          { key: 'actor', label: 'Pelaku', sortable: true },
+          { key: 'role', label: 'Peran', render: r => `<span class="badge badge-neutral">${ROLE_LABEL[r.role]}</span>` },
+          { key: 'action', label: 'Tindakan', render: r => `<span class="mono" style="font-size:12px;">${r.action}</span>` },
+          { key: 'target', label: 'Objek' },
           { key: '_actions', label: '', render: r => `<button class="btn btn-ghost btn-icon" data-detail="${r.id}">${ic('search')}</button>` }
         ], data: [], loading: true, searchKeys: ['actor', 'action', 'target'],
         afterRender() {

@@ -4,26 +4,26 @@
        ROUTER
        ========================================================= */
     const ROUTES = {
-      dashboard: { label: 'Dashboard', icon: 'dashboard', render: renderDashboard },
+      dashboard: { label: 'Beranda', mobileLabel: 'Beranda', icon: 'dashboard', render: renderDashboard },
       announcement: { label: 'Pengumuman', icon: 'announcement', render: renderAnnouncements },
-      attendance: { label: 'Attendance', icon: 'attendance', render: renderAttendance },
-      employees: { label: 'Employee Directory', icon: 'employee', render: renderEmployees },
-      roster: { label: 'Shift Roster', icon: 'roster', render: renderRoster },
-      requests: { label: 'Requests', icon: 'requests', render: renderRequests },
-      approvals: { label: 'Approval Center', icon: 'approval', render: renderApprovals },
-      payroll: { label: 'Payroll', icon: 'payroll', render: renderPayroll },
-      reports: { label: 'Reports', icon: 'report', render: renderReports },
-      analytics: { label: 'Analytics', icon: 'chart', render: renderAnalytics },
-      administration: { label: 'Administration', icon: 'admin', render: renderAdministration },
-      'audit-log': { label: 'Audit Log', icon: 'audit', render: renderAuditLog },
+      attendance: { label: 'Kehadiran', mobileLabel: 'Absensi', icon: 'attendance', render: renderAttendance },
+      employees: { label: 'Daftar Karyawan', mobileLabel: 'Karyawan', icon: 'employee', render: renderEmployees },
+      roster: { label: 'Jadwal Shift', mobileLabel: 'Jadwal', icon: 'roster', render: renderRoster },
+      requests: { label: 'Pengajuan', mobileLabel: 'Pengajuan', icon: 'requests', render: renderRequests },
+      approvals: { label: 'Persetujuan', icon: 'approval', render: renderApprovals },
+      payroll: { label: 'Penggajian', icon: 'payroll', render: renderPayroll },
+      reports: { label: 'Laporan', icon: 'report', render: renderReports },
+      analytics: { label: 'Analitik', icon: 'chart', render: renderAnalytics },
+      administration: { label: 'Administrasi', icon: 'admin', render: renderAdministration },
+      'audit-log': { label: 'Log Audit', icon: 'audit', render: renderAuditLog },
     };
     const BOTTOM_NAV_ITEMS = ['dashboard', 'roster', 'attendance', 'requests', 'employees'];
     const NAV_GROUPS = [
-      { label: 'Overview', items: ['dashboard', 'announcement'] },
-      { label: 'Operations', items: ['attendance', 'roster', 'requests', 'approvals'] },
-      { label: 'People & Pay', items: ['employees', 'payroll'] },
-      { label: 'Insights', items: ['reports', 'analytics'] },
-      { label: 'System', items: ['administration', 'audit-log'] },
+      { label: 'Ringkasan', items: ['dashboard', 'announcement'] },
+      { label: 'Operasional', items: ['attendance', 'roster', 'requests', 'approvals'] },
+      { label: 'Karyawan & Penggajian', items: ['employees', 'payroll'] },
+      { label: 'Analisis', items: ['reports', 'analytics'] },
+      { label: 'Sistem', items: ['administration', 'audit-log'] },
     ];
 
     function navigate(route) {
@@ -36,13 +36,16 @@
       renderBreadcrumb();
       const main = $('#app-main');
       main.innerHTML = '<div class="section-loader"><div class="spinner"></div></div>';
-      requestAnimationFrame(() => {
-        try {
-          ROUTES[route].render(main);
-        } catch (err) {
-          main.innerHTML = `<div class="dt-empty">${ic('warning')}<div>Terjadi kesalahan saat memuat halaman.</div></div>`;
-          Toast.show('error', err && err.message ? err.message : 'Terjadi kesalahan sistem.');
-        }
+      return new Promise(resolve => {
+        requestAnimationFrame(() => {
+          try {
+            resolve(ROUTES[route].render(main));
+          } catch (err) {
+            main.innerHTML = `<div class="dt-empty">${ic('warning')}<div>Terjadi kesalahan saat memuat halaman.</div></div>`;
+            Toast.show('error', err && err.message ? err.message : 'Terjadi kesalahan sistem.');
+            resolve();
+          }
+        });
       });
       if (window.innerWidth <= 1023) $('#app-sidebar').classList.remove('open');
     }
@@ -64,7 +67,7 @@
           let badge = null;
           if (key === 'approvals') badge = PENDING_COUNT || null;
           else if (key === 'announcement') badge = ANNOUNCEMENT_UNREAD || null;
-          return `<div class="nav-item ${AppState.route === key ? 'active' : ''}" data-route="${key}">${ic(r.icon)}<span>${r.label}</span>${badge ? `<span class="badge-count">${badge}</span>` : ''}</div>`;
+          return `<button type="button" class="nav-item ${AppState.route === key ? 'active' : ''}" data-route="${key}" aria-current="${AppState.route === key ? 'page' : 'false'}">${ic(r.icon)}<span>${r.label}</span>${badge ? `<span class="badge-count">${badge}</span>` : ''}</button>`;
         }).join('');
       }).join('');
       $$('.nav-item', sidebar).forEach(el => el.onclick = () => navigate(el.dataset.route));
@@ -73,7 +76,7 @@
       const nav = $('#bottom-nav');
       nav.innerHTML = BOTTOM_NAV_ITEMS.filter(k => AppState.permissions.includes(k)).map(key => {
         const r = ROUTES[key];
-        return `<div class="bn-item ${AppState.route === key ? 'active' : ''}" data-route="${key}">${ic(r.icon)}<span>${r.label.split(' ')[0]}</span></div>`;
+        return `<button type="button" class="bn-item ${AppState.route === key ? 'active' : ''}" data-route="${key}" aria-label="${r.label}" aria-current="${AppState.route === key ? 'page' : 'false'}">${ic(r.icon)}<span>${r.mobileLabel || r.label}</span></button>`;
       }).join('');
       $$('.bn-item', nav).forEach(el => el.onclick = () => navigate(el.dataset.route));
     }

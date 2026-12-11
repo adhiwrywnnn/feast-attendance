@@ -12,6 +12,7 @@
  */
 
 import { digest } from './lib/sqlite.mjs';
+import { attendanceRetentionExpiry } from '../../../packages/policy/retention.mjs';
 import {
   parseSheetDate, parseSheetTime, parsePeriodKey, parseSheetBoolean,
   parseSheetNumber, parseSheetInteger, parseSheetTime as parseTime,
@@ -1093,6 +1094,8 @@ function buildAttendance(rows, { now, reg, employeesByLegacy, shiftsByCode }) {
       checkout_gps_status: normalizeText(cell(row, ['CheckOutGps'])),
       checkout_file_id: null,
       checkout_note: normalizeText(cell(row, ['CheckOutNote'])),
+      gps_expires_at: attendanceRetentionExpiry(workDate.value),
+      gps_purged_at: null,
       status: statusRaw && ATTENDANCE_STATUSES.includes(statusRaw) ? statusRaw : null,
       late_minutes: late.value,
       early_minutes: early.value,
@@ -1415,6 +1418,7 @@ function buildPayroll(runRows, payslipRows, { now, reg, employeesByLegacy, emplo
       period_key: period.value,
       status: ['Draft', 'Published', 'Archived'].includes(status) ? status : 'Draft',
       imported_by_user_id: null,
+      imported_by_label: normalizeText(cell(row, ['ImportedBy'])),
       imported_at: importedAt,
       employee_count: employeeCount.value ?? 0,
       gross_total_cents: 0,

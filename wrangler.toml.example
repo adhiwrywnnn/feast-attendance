@@ -16,7 +16,22 @@ name = "feast-attendance"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-09-14"
 
+[vars]
+FEAST_API_ENV = "gas"
+
 [[kv_namespaces]]
 binding = "AUTH_KV"
 # Replace with the real namespace id. 32 lowercase hex characters.
 id = "REPLACE_WITH_REAL_KV_NAMESPACE_ID"
+
+# Preview is the isolated migration test environment. The empty KV list keeps
+# the preview from inheriting the production AUTH_KV namespace.
+[env.preview]
+kv_namespaces = []
+
+[env.preview.vars]
+FEAST_API_ENV = "test"
+
+[[env.preview.services]]
+binding = "API_STAGING"
+service = "feast-api-test"

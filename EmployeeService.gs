@@ -65,8 +65,33 @@ function updateEmployee(token, employeeId, patch) {
 
 function deactivateEmployee(token, employeeId) {
   var s = requireRole(token, ['Administrator']);
-  var ok = updateRowByField(SHEET.EMPLOYEES, 'EmployeeID', employeeId, { Active: false });
-  if (!ok) throw new Error('Karyawan tidak ditemukan.');
+  employeeId = requireString_(employeeId, 'EmployeeID', 40);
+  withScriptLock_(function () {
+    if (!findOneByField(SHEET.EMPLOYEES, 'EmployeeID', employeeId)) throw new Error('Karyawan tidak ditemukan.');
+    var sh = sheet_(SHEET.USERS);
+    var activeCol = headers_(sh).indexOf('Active') + 1;
+    if (!activeCol) throw new Error('Kolom status akun tidak ditemukan.');
+    var users = readAuthUsers_(2, Math.max(0, sh.getLastRow() - 1));
+    var linked = [];
+    users.forEach(function (user, index) {
+      if (String(user.EmployeeID || '') === employeeId) {
+        var username = String(user.Username || '').trim().toLowerCase();
+        if (!username) throw new Error('Username akun karyawan tidak valid.');
+        linked.push({ row: index + 2, username: username });
+      }
+    });
+    // Revoke first; partial failures must not leave existing sessions usable.
+    linked.forEach(function (user) { bumpSessionVersion_(user.username); });
+    try {
+      linked.forEach(function (user) { sh.getRange(user.row, activeCol).setValue(false); });
+      if (!updateRowByField(SHEET.EMPLOYEES, 'EmployeeID', employeeId, { Active: false })) {
+        throw new Error('Karyawan tidak ditemukan.');
+      }
+      SpreadsheetApp.flush();
+    } finally {
+      invalidateSheetCache_(SHEET.USERS);
+    }
+  });
   logAudit_(s, 'DEACTIVATE_EMPLOYEE', employeeId);
   return { ok: true };
 }

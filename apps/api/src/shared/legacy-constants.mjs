@@ -48,6 +48,9 @@ export const ROLE_PERMISSIONS = {
 /** Codes that mean "not working". Kept for parity; not a foreign key. */
 export const OFF_SHIFT_CODES = ['OFF', 'EXOFF', 'DC', 'AL', 'UPL', 'PH'];
 
+/** Leave default quota from Config.gs (used only when no setting is imported). */
+export const DEFAULT_LEAVE_QUOTA = 12;
+
 /** Codes whose hours cross midnight. The authoritative rule is end<=start. */
 export const OVERNIGHT_SHIFT_CODES = ['E', 'E1', 'E2', 'E3'];
 
@@ -127,6 +130,11 @@ export const LEGACY_RPC_FUNCTIONS = [
   'resendAnnouncementPush', 'markAnnouncementRead', 'getUnreadAnnouncementCount',
   'savePushSubscription', 'deletePushSubscription', 'sendTestPush', 'listPushSubscriptions',
   'listPushTriggers', 'setupPushTriggersRpc', 'pushHealthCheck', 'uploadCheckInSelfie',
+];
+
+/** Worker-only additions. GAS does not know these names during the transition. */
+export const WORKER_ONLY_RPC_FUNCTIONS = [
+  'reverseGeocode', 'listLegalHolds', 'placeLegalHold', 'releaseLegalHold',
 ];
 
 /**

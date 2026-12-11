@@ -10,16 +10,16 @@
     <div class="page-head">
       <div><h1>Selamat datang, ${escapeHtml(u.fullName.split(' ')[0])}</h1><div class="sub">${fmtDate(new Date())} &middot; ${ROLE_LABEL[u.role]} &middot; ${escapeHtml(u.department || '-')}</div></div>
     </div>
-    <div id="dash-stats" class="grid grid-3" style="margin-bottom:var(--sp-7);"><div class="section-loader"><div class="spinner"></div></div></div>
+    <div id="dash-stats" class="grid grid-3 dashboard-stats" style="margin-bottom:var(--sp-7);"><div class="section-loader"><div class="spinner"></div></div></div>
     <div class="grid grid-2">
-      <div class="card"><div class="card-head"><h3>${ic('approval')} ${isEmployee ? 'Pengajuan Saya yang Tertunda' : 'Pending Approvals'}</h3><button class="btn btn-ghost btn-sm" data-go="${isEmployee ? 'requests' : 'approvals'}">Lihat semua</button></div>
+      <div class="card"><div class="card-head"><h3>${ic('approval')} ${isEmployee ? 'Pengajuan Saya yang Tertunda' : 'Persetujuan Tertunda'}</h3><button class="btn btn-ghost btn-sm" data-go="${isEmployee ? 'requests' : 'approvals'}">Lihat semua</button></div>
         <div class="card-body" id="dash-approvals"><div class="section-loader"><div class="spinner"></div></div></div></div>
       <div class="card"><div class="card-head"><h3>${ic('info')} Notifikasi Terbaru</h3></div>
         <div class="card-body" id="dash-notif"><div class="section-loader"><div class="spinner"></div></div></div></div>
     </div>`;
       $$('[data-go]', main).forEach(el => el.onclick = () => navigate(el.dataset.go));
 
-      DashboardService.get().then(d => {
+      return DashboardService.get().then(d => {
         const todayRec = d.todayRecord || null;
         const todayCode = d.todayShiftCode || null;
         const todayShiftLabel = !todayCode ? 'Tidak Terjadwal' : isOffShiftCode(todayCode) ? 'Libur' : todayCode;
@@ -27,13 +27,29 @@
         PENDING_COUNT = isEmployee ? 0 : (d.pendingCount || 0);
         updateNotifDot();
 
+        const todayStatus = todayRec ? String(todayRec.Status || '') : '';
+        const statusTone = todayRec ? statusToneFor(todayStatus) : 'neutral';
+        const displayStatus = todayRec ? statusLabel(todayStatus) : 'Belum absen';
+        const checkInTime = todayRec && todayRec.CheckInTime ? escapeHtml(todayRec.CheckInTime) : '';
+        const statusNote = !todayRec ? 'Belum ada absensi tercatat hari ini' : ({
+          'On Time': checkInTime ? `Kehadiran tercatat tepat waktu · ${checkInTime}` : 'Kehadiran tercatat tepat waktu',
+          'Late': checkInTime ? `Terlambat masuk · ${checkInTime}` : 'Terlambat masuk',
+          'Early Leave': 'Pulang lebih awal dari jadwal',
+          'Incomplete': 'Absensi hari ini belum lengkap'
+        }[todayStatus] || 'Status kehadiran hari ini');
+        const canViewAttendance = (AppState.permissions || []).includes('attendance');
+
         const statCards = [
-          `<div class="card stat-card"><div class="top"><span class="label">Status Hari Ini</span><div class="icon-badge" style="background:var(--c-success-100);color:var(--c-success);">${ic('attendance')}</div></div><div class="value" style="font-size:20px;">${todayRec ? todayRec.Status : 'Belum Clock-in'}</div><span class="delta up">On schedule</span></div>`,
-          `<div class="card stat-card"><div class="top"><span class="label">Shift Sekarang</span><div class="icon-badge" style="background:var(--c-info-100);color:var(--c-info);">${ic('clock')}</div></div><div class="value" style="font-size:20px;">${todayShiftLabel}</div></div>`,
-          `<div class="card stat-card"><div class="top"><span class="label">Persetujuan Tertunda</span><div class="icon-badge" style="background:var(--c-warning-100);color:var(--c-warning);">${ic('approval')}</div></div><div class="value">${pendingItems.length}</div><span class="text-2" style="font-size:12px;">Leave / Overtime / Correction</span></div>`,
+          `<div class="card stat-card"><div class="top"><span class="label">Status Hari Ini</span><div class="icon-badge dash-status-icon" data-tone="${statusTone}">${ic('attendance')}</div></div><div class="value" style="font-size:20px;">${escapeHtml(displayStatus)}</div><div class="dash-status-meta"><span class="dash-status-copy">${statusNote}</span>${canViewAttendance ? `<button type="button" class="btn btn-ghost btn-sm dash-attendance-link">${todayRec ? 'Lihat absensi' : 'Buka absensi'}${ic('chevronRight')}</button>` : ''}</div></div>`,
+          `<div class="card stat-card"><div class="top"><span class="label">Shift Hari Ini</span><div class="icon-badge" style="background:var(--c-info-100);color:var(--c-info);">${ic('clock')}</div></div><div class="value" style="font-size:20px;">${todayShiftLabel}</div></div>`,
+          `<div class="card stat-card"><div class="top"><span class="label">Persetujuan Tertunda</span><div class="icon-badge" style="background:var(--c-warning-100);color:var(--c-warning);">${ic('approval')}</div></div><div class="value">${pendingItems.length}</div><span class="text-2" style="font-size:13px;">Menunggu persetujuan</span></div>`,
         ];
         const statsEl = $('#dash-stats');
-        if (statsEl) statsEl.innerHTML = statCards.join('');
+        if (statsEl) {
+          statsEl.innerHTML = statCards.join('');
+          const attendanceLink = $('.dash-attendance-link', statsEl);
+          if (attendanceLink) attendanceLink.onclick = () => navigate('attendance');
+        }
 
         const apprEl = $('#dash-approvals');
         if (apprEl) {
@@ -65,13 +81,27 @@
           if (Array.isArray(d.notifications)) {
             renderNotifs(d.notifications);
           } else {
-            DashboardService.notifications().then(renderNotifs).catch(() => {
-              if (notifEl) notifEl.innerHTML = '<div class="text-2">Belum ada notifikasi.</div>';
-            });
+            function loadNotifs(button) {
+              if (button) { button.disabled = true; button.textContent = 'Memuat...'; }
+              DashboardService.notifications().then(renderNotifs).catch(() => {
+                if (!notifEl) return;
+                notifEl.innerHTML = '<div class="dashboard-inline-error" role="alert"><span>Notifikasi tidak dapat dimuat.</span><button type="button" class="btn btn-ghost btn-sm" data-retry-notifs>Coba lagi</button></div>';
+                const retryButton = $('[data-retry-notifs]', notifEl);
+                if (retryButton) retryButton.onclick = () => loadNotifs(retryButton);
+              });
+            }
+            loadNotifs();
           }
         }
         renderSidebar();
-      }).catch(err => Toast.show('error', err.message));
+      }).catch(err => {
+        if (AppState.route !== 'dashboard') return;
+        $$('.grid', main).forEach(el => el.remove());
+        main.insertAdjacentHTML('beforeend', `<div class="card card-pad dashboard-error" role="alert"><div><h3>Dashboard belum dapat dimuat</h3><p class="text-2">Periksa koneksi, lalu coba lagi. Jika sesi berakhir, masuk kembali.</p></div><button type="button" class="btn btn-primary" id="dash-retry">Coba lagi</button></div>`);
+        const retryButton = $('#dash-retry', main);
+        if (retryButton) retryButton.onclick = () => renderDashboard(main);
+        Toast.show('error', err.message);
+      });
     }
 
 
@@ -104,20 +134,19 @@
     function renderAttendance(main) {
       const isEmployee = AppState.user.role === 'Employee';
       const historyStatusBadge = (r) => {
-        if (r.status === 'On Time') return '<span class="badge badge-success">On Time</span>';
+        if (r.status === 'On Time') return `<span class="badge badge-${statusToneFor(r.status)}">${statusLabel(r.status)}</span>`;
         if (r.status === 'Late') {
-          let label = `Late · ${r.lateMin || 0}m`;
-          if (r.earlyMin) label += ` · Pulang awal ${r.earlyMin}m`;
-          return `<span class="badge badge-warning">${label}</span>`;
+          let label = `${statusLabel(r.status)} · ${r.lateMin || 0} menit`;
+          if (r.earlyMin) label += ` · Pulang awal ${r.earlyMin} menit`;
+          return `<span class="badge badge-${statusToneFor(r.status)}">${label}</span>`;
         }
-        if (r.status === 'Early Leave') return `<span class="badge badge-warning">Early Leave · ${r.earlyMin || 0}m</span>`;
-        if (r.status === 'Incomplete') return '<span class="badge badge-danger">Incomplete</span>';
-        return `<span class="badge badge-neutral">${r.status}</span>`;
+        if (r.status === 'Early Leave') return `<span class="badge badge-${statusToneFor(r.status)}">${statusLabel(r.status)} · ${r.earlyMin || 0} menit</span>`;
+        return `<span class="badge badge-${statusToneFor(r.status)}">${statusLabel(r.status)}</span>`;
       };
       const historyGpsBadge = (r) => !r.checkIn ? '<span class="text-2">—</span>'
-        : (r.gps === 'Valid' ? '<span class="badge badge-success">Valid</span>' : '<span class="badge badge-danger">Rejected</span>');
+        : (r.gps === 'Valid' ? `<span class="badge badge-${statusToneFor('Valid')}">${statusLabel('Valid')}</span>` : `<span class="badge badge-${statusToneFor('Rejected')}">${statusLabel('Rejected')}</span>`);
       main.innerHTML = `
-    <div class="page-head"><div><h1>Attendance</h1><div class="sub">Rekam kehadiran berbasis GPS</div></div></div>
+    <div class="page-head"><div><h1>Kehadiran</h1><div class="sub">Rekam kehadiran berbasis GPS</div></div></div>
     <div class="grid grid-2" style="margin-bottom:var(--sp-7);align-items:stretch;">
       <div class="card gps-panel">
         <div class="radar"><div class="pulse"></div><div class="ring"></div><div class="ring"></div><div class="ring"></div><div class="core">${ic('gps')}</div></div>
@@ -131,9 +160,9 @@
       </div>
       <div class="card card-pad" style="display:flex;flex-direction:column;">
         <h3 style="margin-bottom:var(--sp-4);">Aksi Kehadiran</h3>
-        <div style="display:flex;gap:var(--sp-3);margin-top:auto;">
-          <button class="btn btn-primary btn-block" id="btn-checkin" disabled>${ic('checkin')}<span>Clock In</span></button>
-          <button class="btn btn-outline btn-block" id="btn-checkout" disabled>${ic('checkout')}<span>Clock Out</span></button>
+        <div class="attendance-actions" style="display:flex;gap:var(--sp-3);margin-top:auto;">
+          <button class="btn btn-primary btn-block" id="btn-checkin" disabled>${ic('checkin')}<span>Absen Masuk</span></button>
+          <button class="btn btn-outline btn-block" id="btn-checkout" disabled>${ic('checkout')}<span>Absen Pulang</span></button>
         </div>
       </div>
     </div>
@@ -339,7 +368,7 @@
         const isIn = mode === 'in';
         let modalSelfie = null;
         Modal.open({
-          title: isIn ? 'Konfirmasi Clock In' : 'Konfirmasi Clock Out',
+          title: isIn ? 'Konfirmasi absen masuk' : 'Konfirmasi absen pulang',
           size: 'md',
           bodyHtml: `
         <div class="text-2" style="font-size:12px;margin-bottom:var(--sp-4);">Ambil selfie sebagai bukti kehadiran. Lokasi &amp; radius diverifikasi saat submit.</div>
@@ -350,7 +379,7 @@
         <div class="field" style="margin-top:var(--sp-4);"><label>Keterangan (opsional)</label><textarea class="input" id="cm-note" rows="3" maxlength="500" placeholder="Catatan untuk absensi ini..."></textarea></div>`,
           actions: [
             { label: 'Batal', cls: 'btn-outline' },
-            { label: isIn ? 'Submit Clock In' : 'Submit Clock Out', cls: 'btn-primary', close: false, onClick: (btn) => {
+            { label: isIn ? 'Absen Masuk' : 'Absen Pulang', cls: 'btn-primary', close: false, onClick: (btn) => {
               if (!modalSelfie) { Toast.show('error', 'Selfie wajib diambil sebelum submit.'); return; }
               const submitBtn = btn || $$('#modal-foot button').pop();
               if (!submitBtn) return;
@@ -418,8 +447,8 @@
         columns: isEmployee ? [
           { key: 'date', label: 'Tanggal', sortable: true, render: r => fmtDate(r.date) },
           { key: 'shift', label: 'Shift' },
-          { key: 'checkIn', label: 'Clock In' },
-          { key: 'checkOut', label: 'Clock Out', render: r => r.checkOut || '<span class="text-2">—</span>' },
+          { key: 'checkIn', label: 'Absen Masuk' },
+          { key: 'checkOut', label: 'Absen Pulang', render: r => r.checkOut || '<span class="text-2">—</span>' },
           { key: 'status', label: 'Status', render: r => historyStatusBadge(r) },
           { key: 'gps', label: 'GPS', render: r => historyGpsBadge(r) },
           photoCol
@@ -428,8 +457,8 @@
           { key: 'department', label: 'Departemen', sortable: true },
           { key: 'date', label: 'Tanggal', sortable: true, render: r => fmtDate(r.date) },
           { key: 'shift', label: 'Shift' },
-          { key: 'checkIn', label: 'Clock In' },
-          { key: 'checkOut', label: 'Clock Out', render: r => r.checkOut || '<span class="text-2">—</span>' },
+          { key: 'checkIn', label: 'Absen Masuk' },
+          { key: 'checkOut', label: 'Absen Pulang', render: r => r.checkOut || '<span class="text-2">—</span>' },
           { key: 'status', label: 'Status', render: r => historyStatusBadge(r) },
           { key: 'gps', label: 'GPS', render: r => historyGpsBadge(r) },
           photoCol
@@ -444,7 +473,7 @@
           const item = (src, label, note) => `<div><div class="text-2" style="font-size:11px;margin-bottom:var(--sp-2);">${label}</div>${src ? `<img src="${src}" style="width:100%;max-height:60vh;object-fit:contain;border-radius:var(--radius-md);display:block;box-shadow:var(--shadow-md);">` : '<div class="text-2">Tidak ada foto</div>'}${note ? `<div class="text-2" style="font-size:11px;margin-top:var(--sp-2);"><span style="font-weight:600;">Keterangan:</span> ${escapeHtml(note)}</div>` : ''}</div>`;
           if (!p || (!p.checkIn && !p.checkOut)) { Toast.show('error', 'Tidak ada foto untuk data ini.'); return; }
           Modal.open({
-            title: 'Foto Absensi', size: 'lg', bodyHtml: `<div class="grid grid-2" style="gap:var(--sp-4);">${item(p.checkIn, 'Clock In', p.checkInNote)}${item(p.checkOut, 'Clock Out', p.checkOutNote)}</div>`,
+            title: 'Foto Absensi', size: 'lg', bodyHtml: `<div class="grid grid-2" style="gap:var(--sp-4);">${item(p.checkIn, 'Absen Masuk', p.checkInNote)}${item(p.checkOut, 'Absen Pulang', p.checkOutNote)}</div>`,
             actions: [{ label: 'Tutup', cls: 'btn-outline' }]
           });
         }).catch(err => Toast.show('error', err.message));
@@ -464,9 +493,9 @@
       const canEdit = ['Administrator'].includes(AppState.user.role);
       main.innerHTML = `
     <div class="page-head">
-      <div><h1>Employee Directory</h1><div class="sub">Kitchen, Bar, Floor, Administration, General</div></div>
+      <div><h1>Daftar Karyawan</h1><div class="sub">Kitchen, Bar, Floor, Administration, General</div></div>
       <div class="page-head-actions">
-        ${canEdit ? `<button class="btn btn-outline" id="btn-bulk-import-emp">${ic('import')}<span>Bulk Import</span></button><button class="btn btn-primary" id="btn-add-emp">${ic('plus')}<span>Tambah Karyawan</span></button>` : ''}
+        ${canEdit ? `<button class="btn btn-outline" id="btn-bulk-import-emp">${ic('import')}<span>Impor Massal</span></button><button class="btn btn-primary" id="btn-add-emp">${ic('plus')}<span>Tambah Karyawan</span></button>` : ''}
       </div>
     </div>
     <div class="card"><div id="emp-table"></div></div>`;
@@ -482,7 +511,7 @@
           { key: 'position', label: 'Posisi', sortable: true },
           { key: 'hireDate', label: 'Tanggal Masuk', sortable: true, render: r => fmtDate(r.hireDate) },
           { key: 'phone', label: 'Telepon' },
-          { key: 'employmentStatus', label: 'Status', render: r => r.active ? `<span class="badge badge-success">Aktif</span>` : `<span class="badge badge-danger">Resigned</span>` },
+          { key: 'employmentStatus', label: 'Status', render: r => r.active ? `<span class="badge badge-success">Aktif</span>` : `<span class="badge badge-danger">Nonaktif</span>` },
           {
             key: '_today', label: 'Status Hari Ini', render: r => {
               if (!r.active) return `<span class="badge badge-neutral">—</span>`;
@@ -644,10 +673,10 @@
       const isEmployee = AppState.user.role === 'Employee';
       main.innerHTML = `
     <div class="page-head">
-      <div><h1>${isEmployee ? 'Shift Saya' : 'Monthly Shift Roster'}</h1><div class="sub">${isEmployee ? 'Jadwal shift Anda' : 'Jadwal shift karyawan'} &middot; Periode ${periodRange}</div></div>
+      <div><h1>${isEmployee ? 'Shift Saya' : 'Jadwal Shift Bulanan'}</h1><div class="sub">${isEmployee ? 'Jadwal shift Anda' : 'Jadwal shift karyawan'} &middot; Periode ${periodRange}</div></div>
       <div class="page-head-actions">
-        ${canEdit ? `<button class="btn btn-outline" id="btn-import-roster">${ic('import')}<span>Import Excel</span></button>` : ''}
-        ${canEdit ? `<button class="btn btn-primary" id="btn-publish-roster">${ic('success')}<span>Publish</span></button>` : ''}
+        ${canEdit ? `<button class="btn btn-outline" id="btn-import-roster">${ic('import')}<span>Impor Excel</span></button>` : ''}
+        ${canEdit ? `<button class="btn btn-primary" id="btn-publish-roster">${ic('success')}<span>Terbitkan</span></button>` : ''}
       </div>
     </div>
     <div class="card">

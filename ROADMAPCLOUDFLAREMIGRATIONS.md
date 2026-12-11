@@ -22,7 +22,9 @@ Migrasi ini **feasible** dengan target arsitektur berikut:
 Hal yang tidak termasuk dalam arti “tanpa Google”:
 
 - Browser Web Push dapat tetap menggunakan endpoint yang dipilih browser, misalnya FCM pada Chrome. Tidak ada Firebase SDK di aplikasi, tetapi endpoint push adalah bagian dari platform browser.
-- Reverse geocoding lokasi saat ini memakai Nominatim. Jika layanan itu tetap dibutuhkan, perlu dipilih penyedia geocoding eksternal atau fitur tersebut dihilangkan.
+- Reverse geocoding pada Worker migrasi memakai Google Maps. Jalur legacy
+  produksi masih memakai Nominatim sampai cutover yang disetujui; secret,
+  quota, timeout, dan fallback Google harus diverifikasi di staging.
 - Font dan library yang kini dimuat dari CDN/Google Fonts perlu dibundle sebagai aset lokal bila targetnya tidak ada request runtime ke pihak ketiga.
 
 ## Kondisi aplikasi saat ini
@@ -75,8 +77,12 @@ Mendapatkan fakta yang diperlukan sebelum desain final: ukuran data, pola penggu
 
 - Inventaris jumlah baris dan ukuran setiap sheet, terutama `Attendance`, `Requests`, `Payslips`, `AuditLog`, dan `PushSubscriptions`.
 - Inventaris Google Drive: jumlah file, total byte, file aktif vs arsip, serta referensi file yang hilang/orphan.
-- Tetapkan definisi “full Cloudflare”: apakah hanya menghapus GAS/Sheets/Drive atau juga menghapus Google Fonts/CDN/Nominatim.
-- Tetapkan retention policy untuk selfie, dokumen sakit, audit log, dan payroll.
+- Tetapkan definisi “full Cloudflare”: apakah hanya menghapus GAS/Sheets/Drive
+  atau juga menghapus Google Fonts/CDN/Nominatim dari jalur legacy.
+- Retention selfie/GPS, surat dokter, audit, legal hold, roster, dan payroll
+  sudah dicatat di `docs/cloudflare-migration/08-policy-decisions.md`; detail
+  arsip audit, akses GPS penuh, maker-checker payroll, dan konfigurasi Google
+  Maps tetap menjadi gate sebelum modul terkait diaktifkan.
 - Tetapkan RPO/RTO, jam cutover yang aman, dan penanggung jawab UAT.
 - Dokumentasikan seluruh fitur dan hak akses per role: Administrator, Manager, Payroll, Employee.
 - Definisikan contoh data untuk uji penerimaan: shift overnight, telat, koreksi absensi, sick leave, tukar shift, perubahan password, payroll multi-komponen, dan notifikasi push.

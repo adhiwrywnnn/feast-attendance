@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   createPasswordCredential,
+  generateTemporaryPassword,
   legacyPasswordHash,
   validatePasswordPolicy,
   verifyPassword,
@@ -45,4 +46,13 @@ test('password policy matches legacy requirements', () => {
   assert.equal(validatePasswordPolicy('Short1!'), 'Password minimal 8 karakter.');
   assert.match(validatePasswordPolicy('alllowercase1!'), /huruf besar/);
   assert.equal(validatePasswordPolicy('Valid!Pass1'), '');
+});
+
+test('temporary reset passwords match the legacy strength and length contract', () => {
+  const password = generateTemporaryPassword();
+  assert.equal(password.length, 12);
+  assert.match(password, /[A-Z]/);
+  assert.match(password, /[a-z]/);
+  assert.match(password, /\d/);
+  assert.match(password, /[^a-zA-Z0-9]/);
 });

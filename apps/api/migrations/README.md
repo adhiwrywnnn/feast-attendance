@@ -23,6 +23,9 @@ referencing row is written:
 | 0008 | `push_outbox_delivery.sql` | push_subscriptions, notification_outbox, notification_deliveries | — |
 | 0009 | `announcements_settings_audit.sql` | announcements, announcement_reads, app_settings, audit_events | — |
 | 0010 | `jobs_dedupe_migration_runs.sql` | job_runs, job_locks, job_dedupe, migration_runs | — |
+| 0011 | `auth_login_limits.sql` | auth_login_limits | — |
+| 0012 | `payroll_importer_label.sql` | payroll_runs legacy display label | — |
+| 0013 | `policy_controls.sql` | legal holds, audit archive state, payroll correction approvals | — |
 
 `0001` and `0002` come first because `file_objects` and the master-data
 tables are the parents of nearly everything else. `file_objects` also has
@@ -66,10 +69,11 @@ Consequences:
 
 The legacy `RosterMeta` sheet has no revision; `publishRoster` upserts a
 single row per period, so re-publishing silently overwrites what employees
-already saw. `revision` is introduced so the second publish is a new row
-rather than a mutation. Whether immutable per-entry snapshots
-(`roster_publication_entries`) are additionally required is an open Phase 0
-decision — see `docs/cloudflare-migration/04-phase-0-2-discovery-and-baseline.md`.
+already saw. `revision` is retained as publication metadata and
+reconciliation history. Immutable per-entry snapshots are not required by
+the approved policy: published entries remain editable in place, their stable
+entry ids are audited, and the latest publication revision is recorded on the
+entry.
 
 ## Constraints that carry the correctness guarantees
 
@@ -91,16 +95,19 @@ decision — see `docs/cloudflare-migration/04-phase-0-2-discovery-and-baseline.
 `legacy_id` columns are unique only where non-null and are **never** used
 for authorization.
 
-## Open decisions encoded in comments, not invented in SQL
+## Policy decisions encoded in the schema
 
-- `file_objects.retention_class`, `expires_at` — retention durations are
-  undecided; no default duration is written into the schema.
-- `attendance_records.checkin_lat/lng` — full vs rounded vs purged is
-  undecided; full values are imported and access-restricted.
-- `payslips.pdf_file_id` — nullable and always NULL until the immutable-PDF
-  decision is made.
-- `payroll_runs.revision` — present for future locking; no lock is
-  enforced yet.
+- `file_objects.expires_at` is calculated by the domain policy: attendance
+  selfies and precise GPS expire 30 days after the roster period end; medical
+  files expire one year after the approved SickLeave request.
+- `legal_holds` is the authoritative active-hold table. A retention job must
+  skip every held target and its related file objects.
+- `audit_events` remains append-only for five years and then receives an
+  explicitly recorded row in `audit_event_archives`; the source event is never
+  mutated by the archive operation.
+- `payslips.pdf_file_id` remains nullable because PDFs are generated on demand.
+- `payroll_runs.revision` is used for approved correction revisions; a
+  published revision is never overwritten.
 
 ## Applying migrations
 

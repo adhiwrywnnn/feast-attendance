@@ -1,9 +1,10 @@
 /**
  * Feast API Worker — HTTP entrypoint.
  *
- * Scope of this scaffold: routing, cookie auth/RBAC guards, health, the job
- * lock ledger, the queue dedupe path and the compatibility envelope. Business
- * modules beyond auth are Phase 4-5 and are not present.
+ * Scope of this scaffold: routing, cookie auth/RBAC guards, health, read-only
+ * employee/request/leave/payroll calls, dashboard, shifts and roster RPCs,
+ * attendance history, and local/test check-in/out. Remaining business modules
+ * are pending.
  *
  * This Worker is not attached to any route. See
  * `wrangler.production.toml.example`, whose route block is commented out.

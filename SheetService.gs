@@ -1,7 +1,13 @@
 /** ===========================================================
  *  SheetService — generic row<->object helpers over Sheets
  *  =========================================================== */
-function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
+var BOOTSTRAP_SS_ACTIVE_ = false;
+var BOOTSTRAP_SS_ = null;
+function ss_() {
+  if (!BOOTSTRAP_SS_ACTIVE_) return SpreadsheetApp.getActiveSpreadsheet();
+  if (!BOOTSTRAP_SS_) BOOTSTRAP_SS_ = SpreadsheetApp.getActiveSpreadsheet();
+  return BOOTSTRAP_SS_;
+}
 
 /** Execute `fn` under a script-level lock to serialize critical write paths.
  *  Uses tryLock(5000) so a busy server returns a clear retryable error
@@ -124,63 +130,63 @@ function findOneByField(sheetName, field, value) {
    ========================================================= */
 
 var DATA_CACHE_TTL_SEC = 300;
-var MASTER_CACHE_PREFIX = 'm:';
-var MASTER_CACHE_MAX_BYTES = 30000;
-
 function cacheKey_(sheetName) { return 'tbl_' + sheetName; }
-function masterCacheKey_(sheetName) { return MASTER_CACHE_PREFIX + sheetName; }
 
-/** Drop the cached copy of a sheet from both CacheService and PropertiesService. */
+/** Drop the cached copy of a sheet. */
 function invalidateSheetCache_(sheetName) {
   try { CacheService.getScriptCache().remove(cacheKey_(sheetName)); } catch (e) {}
-  try { PropertiesService.getScriptProperties().deleteProperty(masterCacheKey_(sheetName)); } catch (e) {}
+  if (sheetName === SHEET.USERS) {
+    try { CacheService.getScriptCache().remove('auth_users_v1'); } catch (e) {}
+  }
 }
 
-/** getAll() backed by a short TTL.
- *  Tier 1: CacheService (fast, volatile).
- *  Tier 2: PropertiesService — survives CacheService outage.
- *  Both tiers are cleared by invalidateSheetCache_ after any write.
- *  Large sheets (JSON > 30 KB) bypass tier 2 to stay within the 500 KB budget.
- *  JSON round-trip also protects cached rows from in-place mutation by callers. */
-function cachedGetAll_(sheetName) {
-  var cache = CacheService.getScriptCache();
-  var key = cacheKey_(sheetName);
-
-  // Tier 1 — CacheService
-  var hit = cache.get(key);
-  if (hit) {
-    try { return JSON.parse(hit); } catch (e) {}
-  }
-
-  // Tier 2 — PropertiesService (manual TTL via exp)
-  try {
-    var propsKey = masterCacheKey_(sheetName);
-    var propsRaw = PropertiesService.getScriptProperties().getProperty(propsKey);
-    if (propsRaw) {
-      var propsObj = JSON.parse(propsRaw);
-      if (propsObj.exp && propsObj.exp > Date.now()) {
-        try { cache.put(key, JSON.stringify(propsObj.rows), DATA_CACHE_TTL_SEC); } catch (e) {}
-        return propsObj.rows;
+/** Read only login fields, excluding profile photos even if columns are reordered. */
+function readAuthUsers_(startRow, count) {
+  var sh = sheet_(SHEET.USERS);
+  var head = headers_(sh);
+  var wanted = ['Username', 'FullName', 'PasswordHash', 'Salt', 'Role', 'Department', 'EmployeeID', 'Active'];
+  var columns = wanted.map(function (name) {
+    var index = head.indexOf(name);
+    if (index < 0) throw new Error('Kolom pengguna tidak ditemukan: ' + name);
+    return { name: name, index: index };
+  }).sort(function (a, b) { return a.index - b.index; });
+  var rows = Array.from({ length: count }, function () { return {}; });
+  for (var i = 0; i < columns.length;) {
+    var end = i + 1;
+    while (end < columns.length && columns[end].index === columns[end - 1].index + 1) end++;
+    if (count) {
+      var values = sh.getRange(startRow, columns[i].index + 1, count, end - i).getValues();
+      for (var r = 0; r < count; r++) {
+        for (var c = i; c < end; c++) rows[r][columns[c].name] = toJsonSafe_(values[r][c - i]);
       }
-      try { PropertiesService.getScriptProperties().deleteProperty(propsKey); } catch (e) {}
     }
-  } catch (e) {}
-
-  // Tier 3 — Sheet read
-  var rows = getAll(sheetName);
-  var serialized = JSON.stringify(rows);
-
-  try { cache.put(key, serialized, DATA_CACHE_TTL_SEC); } catch (e) {}
-
-  if (serialized.length < MASTER_CACHE_MAX_BYTES) {
-    try {
-      PropertiesService.getScriptProperties().setProperty(masterCacheKey_(sheetName), JSON.stringify({
-        rows: rows,
-        exp: Date.now() + DATA_CACHE_TTL_SEC * 1000
-      }));
-    } catch (e) {}
+    i = end;
   }
+  return rows;
+}
 
+/** Read only the fields needed by login; never load profile photos into this cache. */
+function cachedAuthUsers_() {
+  var cache = CacheService.getScriptCache();
+  var key = 'auth_users_v1';
+  try {
+    var hit = cache.get(key);
+    if (hit) return JSON.parse(hit);
+  } catch (e) {}
+  var rows = readAuthUsers_(2, Math.max(0, sheet_(SHEET.USERS).getLastRow() - 1));
+  try { cache.put(key, JSON.stringify(rows), DATA_CACHE_TTL_SEC); } catch (e) {}
+  return rows;
+}
+
+/** getAll() backed by a short, non-authoritative CacheService TTL. */
+function cachedGetAll_(sheetName) {
+  var key = cacheKey_(sheetName);
+  try {
+    var hit = CacheService.getScriptCache().get(key);
+    if (hit) return JSON.parse(hit);
+  } catch (e) {}
+  var rows = getAll(sheetName);
+  try { CacheService.getScriptCache().put(key, JSON.stringify(rows), DATA_CACHE_TTL_SEC); } catch (e) {}
   return rows;
 }
 
@@ -390,7 +396,8 @@ function repairIsoSheet_(sheetName, timeCols, dateCols, tz, report, key) {
  *  - Inserts any missing expected columns at their correct position, preserving data. */
 function ensureHeaders_(sheetName, expected) {
   var sh = ss_().getSheetByName(sheetName);
-  if (!sh) sh = ss_().insertSheet(sheetName);
+  var created = !sh;
+  if (created) sh = ss_().insertSheet(sheetName);
   var head = headers_(sh);
   var lastRow = sh.getLastRow();
 
@@ -422,7 +429,7 @@ function ensureHeaders_(sheetName, expected) {
     head.splice(ins.at, 0, ins.name);
     sh.getRange(1, ins.at + 1).setValue(ins.name).setFontWeight('bold');
   });
-  invalidateSheetCache_(sheetName);
+  if (created || removeDupes.length || insertions.length) invalidateSheetCache_(sheetName);
   return expected;
 }
 
@@ -513,11 +520,6 @@ function batchCachedGetAll_(sheetNames) {
     }
     var serialized = JSON.stringify(rows);
     try { CacheService.getScriptCache().put(cacheKey_(sheetName), serialized, DATA_CACHE_TTL_SEC); } catch (e) {}
-    if (serialized.length < MASTER_CACHE_MAX_BYTES) {
-      try {
-        PropertiesService.getScriptProperties().setProperty(masterCacheKey_(sheetName), JSON.stringify({ rows: rows, exp: Date.now() + DATA_CACHE_TTL_SEC * 1000 }));
-      } catch (e) {}
-    }
   }
 }
 

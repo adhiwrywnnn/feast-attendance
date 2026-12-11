@@ -84,7 +84,7 @@
       /* Keep the backend in sync when the browser rotates the subscription
          (fires on load, focus and visibility — covers the SW re-subscribe). */
       async function resync() {
-        if (!supported() || !GAS_TOKEN) return;
+        if (!supported() || !AppState.user) return;
         const reg = await swReg().catch(() => null);
         if (!reg) return;
         const sub = await reg.pushManager.getSubscription().catch(() => null);
@@ -100,7 +100,7 @@
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', (e) => {
         if (e.data && e.data.type === 'push-sub-changed' && e.data.subscription) {
-          if (GAS_TOKEN) gasCall('savePushSubscription', GAS_TOKEN, e.data.subscription).catch(() => {});
+          if (AppState.user) gasCall('savePushSubscription', GAS_TOKEN, e.data.subscription).catch(() => {});
         }
         if (e.data && e.data.type === 'push-received') {
           console.log('[push-received]', e.data.payload);

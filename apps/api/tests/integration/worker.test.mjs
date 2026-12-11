@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import worker from '../../src/index/worker.mjs';
+import worker from '../../src/index/worker.ts';
 
 const TEST_ENV = { ENVIRONMENT: 'test', LOG_LEVEL: 'error' };
 
@@ -15,7 +15,27 @@ async function body(response) {
   return response.json();
 }
 
-test('health is explicit about missing local bindings and never exposes env values', async () => {
+function readinessEnv({ tableCount = 4, fail = false } = {}) {
+  return {
+    ...TEST_ENV,
+    DB: {
+      prepare() {
+        return {
+          bind() {
+            return {
+              async first() {
+                if (fail) throw new Error('private query diagnostic');
+                return { table_count: tableCount };
+              },
+            };
+          },
+        };
+      },
+    },
+  };
+}
+
+test('liveness stays healthy without optional or required bindings and reveals no internal values', async () => {
   const response = await worker.fetch(
     new Request('https://api.example.test/api/health', {
       headers: { 'x-request-id': 'health-123' },
@@ -28,13 +48,82 @@ test('health is explicit about missing local bindings and never exposes env valu
   );
   const result = await body(response);
 
-  assert.equal(response.status, 503);
+  assert.equal(response.status, 200);
   assert.equal(response.headers.get('x-request-id'), 'health-123');
-  assert.equal(result.ok, false);
+  assert.equal(result.ok, true);
+  assert.equal(result.status, 'alive');
   assert.equal(result.service, 'feast-api');
   assert.equal(result.environment, 'test');
-  assert.equal(result.checks.find((check) => check.name === 'retention_policy').ok, false);
   assert.equal(JSON.stringify(result).includes('must-not-appear'), false);
+  assert.equal('dependencies' in result, false);
+});
+
+test('auth readiness marks absent D1 as not configured while liveness remains independent', async () => {
+  const response = await worker.fetch(
+    new Request('https://api.example.test/api/ready?scope=auth'),
+    TEST_ENV,
+  );
+  const result = await body(response);
+
+  assert.equal(response.status, 503);
+  assert.equal(result.ok, false);
+  assert.equal(result.ready, false);
+  assert.equal(result.dependencies.d1.status, 'not_configured');
+  assert.equal(result.dependencies.d1.required, true);
+  assert.equal(result.dependencies.r2.status, 'not_configured');
+  assert.equal(result.dependencies.queue.status, 'not_configured');
+});
+
+test('auth readiness passes with its D1 schema even when R2 and Queue are absent', async () => {
+  const response = await worker.fetch(
+    new Request('https://api.example.test/api/ready?scope=auth'),
+    readinessEnv(),
+  );
+  const result = await body(response);
+
+  assert.equal(response.status, 200);
+  assert.equal(result.ok, true);
+  assert.equal(result.ready, true);
+  assert.equal(result.dependencies.d1.status, 'healthy');
+  assert.equal(result.dependencies.r2.status, 'not_configured');
+  assert.equal(result.dependencies.queue.status, 'not_configured');
+});
+
+test('auth readiness fails closed when configured D1 is unhealthy without returning diagnostics', async () => {
+  const response = await worker.fetch(
+    new Request('https://api.example.test/api/ready?scope=auth'),
+    readinessEnv({ fail: true }),
+  );
+  const result = await body(response);
+
+  assert.equal(response.status, 503);
+  assert.equal(result.ok, false);
+  assert.equal(result.dependencies.d1.status, 'unhealthy');
+  assert.equal(JSON.stringify(result).includes('private query diagnostic'), false);
+});
+
+test('auth readiness treats an incomplete auth schema as unhealthy', async () => {
+  const response = await worker.fetch(
+    new Request('https://api.example.test/api/ready?scope=auth'),
+    readinessEnv({ tableCount: 3 }),
+  );
+  const result = await body(response);
+
+  assert.equal(response.status, 503);
+  assert.equal(result.dependencies.d1.status, 'unhealthy');
+});
+
+test('readiness rejects unknown feature scopes without leaking implementation details', async () => {
+  const response = await worker.fetch(
+    new Request('https://api.example.test/api/ready?scope=payroll'),
+    readinessEnv(),
+  );
+
+  assert.equal(response.status, 400);
+  assert.deepEqual(await body(response), {
+    ok: false,
+    error: 'unsupported_readiness_scope',
+  });
 });
 
 test('unknown routes return a safe JSON 404', async () => {
@@ -86,7 +175,7 @@ test('RPC refuses unknown and valid-but-unimplemented functions distinctly', asy
     new Request('https://api.example.test/api/rpc', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ fn: 'getDashboardData', args: ['token'] }),
+      body: JSON.stringify({ fn: 'createAnnouncement', args: ['token'] }),
     }),
     env,
   );
