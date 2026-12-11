@@ -2,12 +2,12 @@
 
 export function hasFilesBucket(env) {
   return typeof env?.FILES?.put === 'function'
-    && typeof env.FILES.get === 'function'
-    && typeof env.FILES.getBucketName === 'function';
+    && typeof env.FILES.get === 'function';
 }
 
 export function filesBucketName(env) {
-  return hasFilesBucket(env) ? String(env.FILES.getBucketName() || '') : '';
+  const name = env?.FILES_BUCKET_NAME;
+  return typeof name === 'string' && name.trim() ? name : null;
 }
 
 export function putFileObject(env, key, bytes, contentType) {

@@ -8,6 +8,7 @@ import {
   handleCheckOut,
 } from '../../src/modules/attendance/handler.mjs';
 import { MAX_CHECKIN_SELFIE_BYTES } from '../../src/modules/attendance/domain.mjs';
+import { filesBucketName, hasFilesBucket } from '../../src/platform/r2.mjs';
 import { businessDate } from '../../src/platform/clock.mjs';
 import { freshDatabase, cleanupTempDirs } from '../helpers.mjs';
 
@@ -34,7 +35,6 @@ function fakeFiles({ failPut = false } = {}) {
   return {
     objects,
     get putCount() { return putCount; },
-    getBucketName() { return 'feast-files-test'; },
     async put(key, value, options = {}) {
       putCount += 1;
       if (failPut) throw new Error('synthetic R2 failure');
@@ -64,6 +64,7 @@ function fakeFiles({ failPut = false } = {}) {
 function fakeEnv(db, extra = {}) {
   return {
     ENVIRONMENT: 'test',
+    FILES_BUCKET_NAME: 'feast-files-test',
     ALLOW_PRECISE_GPS: 'false',
     LOG_LEVEL: 'error',
     DB: {
@@ -861,6 +862,34 @@ test('check-in selfie upload stores a private object, activates/links metadata, 
     assert.equal(files.objects.size, 1);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM file_objects').get().n, 1);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_events').get().n, 1);
+  });
+});
+
+test('check-in selfie upload accepts the real R2 binding shape', async () => {
+  await withDatabase(async (db) => {
+    seedEmployee(db);
+    seedCheckedInAttendance(db);
+    const files = fakeFiles();
+    const env = fakeEnv(db, { FILES: files });
+    const auth = await testAuth(env, seedUser(db));
+
+    assert.equal(hasFilesBucket(env), true);
+    assert.equal(filesBucketName(env), 'feast-files-test');
+    assert.equal(filesBucketName({ FILES_BUCKET_NAME: '' }), null);
+    assert.equal(filesBucketName({ FILES_BUCKET_NAME: 123 }), null);
+
+    let response;
+    await assert.doesNotReject(async () => {
+      response = await rpc(env, auth, 'uploadCheckInSelfie', [
+        null,
+        'ATT-SYNTH-SELFIE',
+        selfieDataUri(),
+      ]);
+    });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.result.photoId, 'attendance_checkin_syn_att_selfie');
   });
 });
 
