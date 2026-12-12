@@ -386,18 +386,17 @@
               const note = $('#cm-note') ? $('#cm-note').value.trim() : '';
               const restore = setBtnLoading(submitBtn, true, '<div class="spinner"></div><span>Mengirim...</span>');
               const service = isIn ? AttendanceService.checkIn : AttendanceService.checkOut;
-              service(currentCoords.lat, currentCoords.lng, modalSelfie.dataUri, note).then(res => {
+              service(currentCoords.lat, currentCoords.lng, modalSelfie.rawDataUri, note).then(res => {
                 Modal.close();
                 const lateMsg = res.lateMin > 0 ? ' · telat ' + res.lateMin + ' menit' : '';
                 Toast.show('success', (isIn ? 'Clock-in' : 'Clock-out') + ' berhasil pukul ' + res.time + lateMsg);
                 if (res.photoSkipped) Toast.show('warning', (isIn ? 'Clock-in' : 'Clock-out') + ' tercatat, tapi foto gagal diupload: ' + (res.photoError || 'coba ulangi').toLowerCase() + '.');
                 if (res.attendanceId && isIn) {
-                  processSelfie(modalSelfie.rawDataUri, currentCoords, res.attendanceId)
+                  processSelfie(modalSelfie.rawDataUri, currentCoords, null, { burnBar: false })
                     .then(out => AttendanceService.uploadCheckInSelfie(res.attendanceId, out.dataUri))
                     .catch(() => {});
                 } else if (res.photoId && res.attendanceId) {
-                  processSelfie(modalSelfie.rawDataUri, currentCoords, res.photoId)
-                    .then(out => AttendanceService.updatePhoto(res.attendanceId, out.dataUri, isIn ? 'in' : 'out'))
+                  AttendanceService.updatePhoto(res.attendanceId, modalSelfie.rawDataUri, isIn ? 'in' : 'out')
                     .catch(() => {});
                 }
                 loadHistory();
