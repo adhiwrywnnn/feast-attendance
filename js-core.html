@@ -121,12 +121,12 @@
         backdrop.classList.add('show');
       },
       close() { $('#modal-backdrop').classList.remove('show'); },
-      confirm({ title, message, confirmLabel, danger, onConfirm }) {
+      confirm({ title, message, confirmLabel, danger, closeOnConfirm = true, onConfirm }) {
         Modal.open({
           title, bodyHtml: '<p>' + escapeHtml(message) + '</p>', danger,
           actions: [
             { label: 'Batal', cls: 'btn-outline' },
-            { label: confirmLabel || 'Konfirmasi', cls: danger ? 'btn-danger' : 'btn-primary', onClick: onConfirm }
+            { label: confirmLabel || 'Konfirmasi', cls: danger ? 'btn-danger' : 'btn-primary', close: closeOnConfirm, onClick: onConfirm }
           ]
         });
       }
@@ -138,8 +138,8 @@
     /* =========================================================
        BACKEND BRIDGE — dual-mode RPC
        - Hosted on GAS (rollback):  google.script.run (sandbox iframe)
-       - Hosted on Cloudflare Pages (primary, Fase 2+): POST /api/rpc,
-         proxied to the GAS doPost JSON dispatcher.
+       - Hosted on Cloudflare Pages: POST /api/rpc, routed to the active
+         backend (GAS in production, isolated API Worker in Preview).
        Both paths resolve with the raw function result and reject with an
        Error whose message preserves the backend's session-expiry text.
        ========================================================= */
@@ -180,13 +180,28 @@
     const delayRpc_ = (ms) => new Promise(resolve => setTimeout(resolve, ms));
     function gasCallRpc_(fnName, args, attempt) {
       attempt = attempt || 0;
+      const headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+      const csrfCookie = document.cookie.split(';')
+        .map(part => part.trim())
+        .find(part => part.startsWith('feast_csrf='));
+      if (csrfCookie) {
+        const value = csrfCookie.slice('feast_csrf='.length);
+        try { headers['X-CSRF-Token'] = decodeURIComponent(value); }
+        catch (e) { headers['X-CSRF-Token'] = value; }
+      }
       return fetch('/api/rpc', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        headers,
         body: JSON.stringify({ fn: fnName, args: args })
       })
         .then(res => {
           if (!res.ok) {
+            if (res.status === 401) {
+              const message = 'Sesi tidak valid. Silakan login ulang.';
+              forceReLogin_(message);
+              throw new Error(message);
+            }
             if (res.status >= 500 && retryableRpc_(fnName) && attempt < 2) {
               return delayRpc_(150 * (attempt + 1)).then(() => gasCallRpc_(fnName, args, attempt + 1));
             }
@@ -233,8 +248,9 @@
       attempt = attempt || 0;
       return fetch('/api/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password })
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({ username, password, bootstrap: true })
       })
         .then(res => {
           if (!res.ok) {
@@ -266,9 +282,43 @@
     function isSessionExpiredMessage_(message) {
       return /Sesi tidak valid|Sesi kedaluwarsa/.test(message || '');
     }
+    const OPTIMISTIC_PROFILE_KEY = 'feast_optimistic_profile';
+    const OPTIMISTIC_PROFILE_TTL = 6 * 60 * 60 * 1000;
+    function clearOptimisticProfile_() {
+      try { localStorage.removeItem(OPTIMISTIC_PROFILE_KEY); } catch (e) {}
+    }
+    function saveOptimisticProfile_(profile) {
+      try {
+        localStorage.setItem(OPTIMISTIC_PROFILE_KEY, JSON.stringify({
+          username: String(profile.username || ''),
+          fullName: String(profile.fullName || ''),
+          role: String(profile.role || ''),
+          department: String(profile.department || ''),
+          employeeId: String(profile.employeeId || ''),
+          savedAt: Date.now()
+        }));
+      } catch (e) {}
+    }
+    function readOptimisticProfile_() {
+      try {
+        const profile = JSON.parse(localStorage.getItem(OPTIMISTIC_PROFILE_KEY) || 'null');
+        const age = profile && Date.now() - profile.savedAt;
+        if (!profile || typeof profile.savedAt !== 'number' || !Number.isFinite(age) || age < 0 ||
+            age >= OPTIMISTIC_PROFILE_TTL || typeof profile.username !== 'string' || !profile.username ||
+            typeof profile.fullName !== 'string' || typeof profile.role !== 'string' ||
+            typeof profile.department !== 'string' || typeof profile.employeeId !== 'string' ||
+            !Object.prototype.hasOwnProperty.call(ROLE_PERMISSIONS, profile.role)) {
+          clearOptimisticProfile_();
+          return null;
+        }
+        return profile;
+      } catch (e) { clearOptimisticProfile_(); return null; }
+    }
     let sessionExpiryHandled_ = false;
     function resetToLoginScreen_() {
-      AuthService.logout().catch(() => { });
+      clearOptimisticProfile_();
+      clearPersistedCacheForCurrentUser_();
+      clearSensitivePersistedCache_();
       AppState.setUser(null); AppState.token = null; GAS_TOKEN = null; AppState.route = 'dashboard';
       EMPLOYEE_CACHE = []; EMP_BY_ID = {}; PENDING_COUNT = 0;
       cacheBust();
@@ -284,7 +334,11 @@
       setTimeout(() => { sessionExpiryHandled_ = false; }, 1500);
     }
 
-    const ROLE_LABEL = { Administrator: 'Administrator', Manager: 'Manager', Payroll: 'Payroll Admin', Employee: 'Employee' };
+    const ROLE_LABEL = { Administrator: 'Administrator', Manager: 'Manajer', Payroll: 'Admin Penggajian', Employee: 'Karyawan' };
+    const STATUS_LABEL = { 'On Time': 'Tepat waktu', Late: 'Terlambat', 'Early Leave': 'Pulang awal', Incomplete: 'Belum lengkap', Approved: 'Disetujui', Pending: 'Menunggu', Rejected: 'Ditolak', Published: 'Diterbitkan', Draft: 'Draf', 'On Call': 'Siaga', Valid: 'Sesuai' };
+    const STATUS_TONE = { 'On Time': 'success', Late: 'warning', 'Early Leave': 'warning', Incomplete: 'danger', Approved: 'success', Pending: 'warning', Rejected: 'danger', Published: 'success', Draft: 'warning', Libur: 'neutral', 'On Call': 'neutral', Valid: 'success' };
+    function statusLabel(status) { return STATUS_LABEL[status] || status; }
+    function statusToneFor(status) { return STATUS_TONE[status] || 'neutral'; }
     const OFF_SHIFT_CODES = ['OFF', 'EXOFF', 'DC', 'AL', 'UPL', 'PH'];
     function isOffShiftCode(code) { return OFF_SHIFT_CODES.includes(String(code || '').toUpperCase()); }
     function shiftClass(code) {
@@ -350,7 +404,9 @@
       const dateStart = fmtDateOnly2(r.DateStart), dateEnd = fmtDateOnly2(r.DateEnd);
       const range = r.DateStart ? (r.DateEnd && dateEnd !== dateStart ? fmtDate(r.DateStart) + ' – ' + fmtDate(r.DateEnd) : fmtDate(r.DateStart)) : '-';
       const tS = fmtTimeOnly(r.TimeStart), tE = fmtTimeOnly(r.TimeEnd);
-      const timeRange = r.TimeStart ? (r.TimeEnd && tE !== tS ? tS + ' – ' + tE : tS) : '';
+      const timeRange = r.Type === 'Correction'
+        ? [tS && 'Masuk: ' + tS, tE && 'Pulang: ' + tE].filter(Boolean).join(' · ')
+        : r.TimeStart ? (r.TimeEnd && tE !== tS ? tS + ' – ' + tE : tS) : '';
       return {
         id: r.RequestID, type: r.Type, employeeId: r.EmployeeID,
         employee: emp ? emp.fullName : r.EmployeeID, department: emp ? emp.department : '',
@@ -358,6 +414,7 @@
         colleague: r.ColleagueID || '', colleagueName: r.ColleagueName || '',
         hasAttachment: !!(r.Attachment && String(r.Attachment).trim()),
         reason: r.Reason, status: r.Status,
+        rejectionReason: r.RejectionReason || (r.Status === 'Rejected' && !/^\s*\[(?:Effect|Backfill)\]/.test(r.Notes || '') ? r.Notes || '' : ''), // Legacy rejections used Notes.
         approvedBy: r.ApprovedBy || '', approvedAt: r.ApprovedAt ? fmtDateTime(r.ApprovedAt) : ''
       };
     }
@@ -399,12 +456,20 @@
     }
 
     function refreshEmployeeCache() {
+      const sessionScope = sessionReadCacheScope_();
       return gasCall('listEmployees', GAS_TOKEN).then(rows => {
-        EMPLOYEE_CACHE = rows.map(adaptEmployee);
+        const employees = rows.map(adaptEmployee);
+        if (!sessionScope || sessionScope !== sessionReadCacheScope_()) return employees;
+        EMPLOYEE_CACHE = employees;
         EMP_BY_ID = {};
         EMPLOYEE_CACHE.forEach(e => EMP_BY_ID[e.id] = e);
         return EMPLOYEE_CACHE;
       });
+    }
+    function invalidateEmployeeDirectoryCache_() {
+      invalidateSessionReadCache_('emp:');
+      EMPLOYEE_CACHE = [];
+      EMP_BY_ID = {};
     }
     function refreshPendingCount() {
       if (!AppState.permissions.includes('approvals')) { PENDING_COUNT = 0; return Promise.resolve(0); }
@@ -463,13 +528,38 @@
     const CACHE_MAX_TOTAL = 2 * 1024 * 1024;
     const CACHE_MAX_ENTRY = 256 * 1024;
     /* Sensitive cache keys that must NEVER be persisted to localStorage —
-       they contain payroll, admin, attendance and report data (plaintext PII).
+       they contain employee, payroll, admin, attendance and report data (PII).
        In-memory SWR caching still works; only the disk mirror is skipped. */
-    const PERSIST_BLOCK_PREFIXES = ['admin:', 'report:', 'pay:', 'att:', 'req:', 'audit'];
+    const PERSIST_BLOCK_PREFIXES = ['admin:', 'report:', 'pay:', 'emp:', 'dashboard', 'att:', 'req:', 'audit'];
     let cachePersistTimer_ = null;
 
     function cacheUserName_() { return (AppState.user && AppState.user.username) || '__anon'; }
     function cacheStoreKey_(k) { return cacheUserName_() + ':' + k; }
+
+    function clearPersistedCacheForCurrentUser_() {
+      try {
+        const all = JSON.parse(localStorage.getItem(CACHE_STORE_KEY) || '{}');
+        const prefix = cacheUserName_() + ':';
+        Object.keys(all).forEach(k => { if (k.startsWith(prefix)) delete all[k]; });
+        localStorage.setItem(CACHE_STORE_KEY, JSON.stringify(all));
+      } catch (e) {}
+    }
+
+    function clearSensitivePersistedCache_() {
+      try {
+        const all = JSON.parse(localStorage.getItem(CACHE_STORE_KEY) || '{}');
+        let changed = false;
+        Object.keys(all).forEach(k => {
+          const separator = k.indexOf(':');
+          const storedKey = separator < 0 ? k : k.slice(separator + 1);
+          if (PERSIST_BLOCK_PREFIXES.some(p => storedKey.startsWith(p))) {
+            delete all[k];
+            changed = true;
+          }
+        });
+        if (changed) localStorage.setItem(CACHE_STORE_KEY, JSON.stringify(all));
+      } catch (e) {}
+    }
 
     function loadPersistedCache_() {
       try {
@@ -477,15 +567,23 @@
         if (!raw) return;
         const all = JSON.parse(raw);
         const prefix = cacheUserName_() + ':';
+        let removedSensitive = false;
         Object.keys(all).forEach(k => {
+          const separator = k.indexOf(':');
+          const storedKey = separator < 0 ? k : k.slice(separator + 1);
+          if (PERSIST_BLOCK_PREFIXES.some(p => storedKey.startsWith(p))) {
+            delete all[k];
+            removedSensitive = true;
+            return;
+          }
           if (k.indexOf(prefix) !== 0) return;
           const key = k.slice(prefix.length);
-          if (PERSIST_BLOCK_PREFIXES.some(p => key.startsWith(p))) return; // legacy sensitive entries: ignore
           const e = all[k];
           if (e && e.v !== undefined && DATA_CACHE[key] === undefined) {
             DATA_CACHE[key] = { t: Number(e.t) || 0, v: e.v };
           }
         });
+        if (removedSensitive) localStorage.setItem(CACHE_STORE_KEY, JSON.stringify(all));
       } catch (e) {}
     }
 
@@ -527,27 +625,30 @@
 
     function cachedCall(key, ttlMs, loader) {
       const now = Date.now();
+      const scope = sessionReadCacheScope_();
       const hit = DATA_CACHE[key];
       if (hit && hit.v !== undefined && hit.v !== null) {
         if (now - hit.t < ttlMs) return Promise.resolve(hit.v);
         if (!SWR_REFRESHING[key]) {
           SWR_REFRESHING[key] = true;
-          Promise.resolve(loader()).then(v => { storeCache_(key, v, Date.now()); }).catch(() => { }).then(() => { delete SWR_REFRESHING[key]; });
+          Promise.resolve(loader()).then(v => { if (scope === sessionReadCacheScope_()) storeCache_(key, v, Date.now()); }).catch(() => { }).then(() => { delete SWR_REFRESHING[key]; });
         }
         return Promise.resolve(hit.v);
       }
       delete DATA_CACHE[key];
       return Promise.resolve(loader()).then(v => {
         if (v === undefined || v === null) throw new Error('Respons kosong dari server (' + key + '). Muat ulang halaman (Ctrl+Shift+R) lalu coba lagi.');
-        storeCache_(key, v, now);
+        if (scope === sessionReadCacheScope_()) storeCache_(key, v, now);
         return v;
       });
     }
     function cacheBust(keyPrefix) {
       if (keyPrefix === undefined) {
+        invalidateSessionReadCache_();
         Object.keys(DATA_CACHE).forEach(k => delete DATA_CACHE[k]);
         return;
       }
+      invalidateSessionReadCache_(keyPrefix);
       Object.keys(DATA_CACHE).forEach(k => { if (k === keyPrefix || k.startsWith(keyPrefix)) delete DATA_CACHE[k]; });
       try {
         const raw = localStorage.getItem(CACHE_STORE_KEY);
@@ -564,12 +665,69 @@
       } catch (e) {}
     }
 
+    /* Sensitive legacy view reads stay in memory for one authenticated page
+       session. Unlike cachedCall(), this cache is never mirrored to storage. */
+    let SESSION_READ_CACHE = Object.create(null);
+    let SESSION_READ_CACHE_SCOPE = null;
+    function sessionReadCacheScope_() {
+      const user = AppState.user;
+      if (!user) return null;
+      return JSON.stringify([user.username || '', user.employeeId || '', user.role || '', AppState.sessionGeneration]);
+    }
+    function clearSessionReadCache_() {
+      SESSION_READ_CACHE = Object.create(null);
+      SESSION_READ_CACHE_SCOPE = sessionReadCacheScope_();
+    }
+    function cachedSessionReadCall_(key, ttlMs, loader) {
+      const scope = sessionReadCacheScope_();
+      if (!scope) return Promise.resolve().then(loader);
+      if (SESSION_READ_CACHE_SCOPE !== scope) {
+        SESSION_READ_CACHE = Object.create(null);
+        SESSION_READ_CACHE_SCOPE = scope;
+      }
+      const current = SESSION_READ_CACHE[key];
+      if (current && current.promise) return current.promise;
+      if (current && current.value !== undefined && current.value !== null && Date.now() - current.t < ttlMs) {
+        return Promise.resolve(current.value);
+      }
+
+      const pending = {};
+      const request = Promise.resolve().then(loader).then(value => {
+        if (SESSION_READ_CACHE_SCOPE === scope && sessionReadCacheScope_() === scope && SESSION_READ_CACHE[key] === pending) {
+          if (value !== undefined && value !== null) SESSION_READ_CACHE[key] = { t: Date.now(), value };
+          else delete SESSION_READ_CACHE[key];
+        }
+        return value;
+      }, error => {
+        if (SESSION_READ_CACHE[key] === pending) delete SESSION_READ_CACHE[key];
+        throw error;
+      });
+      pending.promise = request;
+      SESSION_READ_CACHE[key] = pending;
+      return request;
+    }
+    function invalidateSessionReadCache_(keyPrefix) {
+      if (keyPrefix === undefined) {
+        clearSessionReadCache_();
+        return;
+      }
+      Object.keys(SESSION_READ_CACHE).forEach(key => {
+        if (key === keyPrefix || key.startsWith(keyPrefix)) delete SESSION_READ_CACHE[key];
+      });
+    }
+
     /* =========================================================
        APP STATE
        ========================================================= */
     const AppState = {
-      user: null, token: null, permissions: [], route: 'dashboard', rosterMonth: (() => { const n = new Date(); const m = n.getDate() >= 26 ? n.getMonth() + 1 : n.getMonth(); const y = n.getFullYear() + (m > 11 ? 1 : 0); return { month: m % 12, year: y }; })(), filters: {}, ui: { sidebarCollapsed: false },
-      setUser(u) { this.user = u; EventBus.emit('state:user', u); }
+      user: null, token: null, sessionGeneration: 0, permissions: [], route: 'dashboard', rosterMonth: (() => { const n = new Date(); const m = n.getDate() >= 26 ? n.getMonth() + 1 : n.getMonth(); const y = n.getFullYear() + (m > 11 ? 1 : 0); return { month: m % 12, year: y }; })(), filters: {}, ui: { sidebarCollapsed: false },
+      setUser(u) {
+        this.sessionGeneration++;
+        this.user = u;
+        clearSessionReadCache_();
+        EMPLOYEE_CACHE = []; EMP_BY_ID = {};
+        EventBus.emit('state:user', u);
+      }
     };
 
     const ROLE_PERMISSIONS = {

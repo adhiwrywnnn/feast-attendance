@@ -58,6 +58,7 @@ test('all nine schema areas are present', () => {
     'push_subscriptions', 'notification_outbox', 'notification_deliveries',
     // announcement / settings / audit
     'announcements', 'announcement_reads', 'app_settings', 'audit_events',
+    'audit_event_archives', 'legal_holds', 'payroll_correction_approvals',
     // job / dedupe / migration runs
     'job_runs', 'job_locks', 'job_dedupe', 'migration_runs', 'auth_login_limits',
   ];
@@ -252,6 +253,41 @@ test('file_objects rejects an unknown purpose or state', () => {
                    VALUES ('y', 'profile', 'b', 'k2', 'image/png', 1, 'almost_active', '2026-01-01', '2026-01-01');`),
     /CHECK constraint failed/,
   );
+  db.close();
+});
+
+test('policy controls enforce one active legal hold and payroll revision approval shape', () => {
+  const db = freshDatabase();
+  db.exec(`
+    INSERT INTO users
+      (id, username_normalized, username_display, full_name, role, is_active, password_version, created_at, updated_at)
+    VALUES ('u_admin', 'admin', 'admin', 'Admin', 'Administrator', 1, 1, '2026-01-01', '2026-01-01');
+    INSERT INTO employees
+      (id, legacy_id, employee_number, full_name, is_active, created_at, updated_at)
+    VALUES ('emp_policy', 'EMP-POLICY', 'FU-POLICY', 'Policy Employee', 1, '2026-01-01', '2026-01-01');
+    INSERT INTO payroll_runs
+      (id, period_key, status, imported_at, created_at, updated_at)
+    VALUES ('pay_policy', '2026-09', 'Published', '2026-01-01', '2026-01-01', '2026-01-01');
+    INSERT INTO legal_holds
+      (id, target_type, target_id, reason, placed_by_user_id, placed_at, created_at, updated_at)
+    VALUES ('hold_1', 'employee', 'emp_policy', 'review', 'u_admin', '2026-01-02', '2026-01-02', '2026-01-02');
+  `);
+  assert.throws(
+    () => db.exec(`INSERT INTO legal_holds
+      (id, target_type, target_id, reason, placed_by_user_id, placed_at, created_at, updated_at)
+      VALUES ('hold_2', 'employee', 'emp_policy', 'second', 'u_admin', '2026-01-03', '2026-01-03', '2026-01-03');`),
+    /UNIQUE constraint failed/,
+  );
+  db.exec(`
+    INSERT INTO payroll_correction_approvals
+      (id, payroll_run_id, base_revision, proposed_revision, reason,
+       requested_by_user_id, requested_at, created_at, updated_at)
+    VALUES ('pca_1', 'pay_policy', 1, 2, 'correction', 'u_admin', '2026-01-02', '2026-01-02', '2026-01-02');
+    UPDATE legal_holds
+       SET status = 'released', released_by_user_id = 'u_admin', released_at = '2026-01-04', updated_at = '2026-01-04'
+     WHERE id = 'hold_1';
+  `);
+  assert.equal(db.prepare('SELECT status FROM legal_holds WHERE id = ?').get('hold_1').status, 'released');
   db.close();
 });
 

@@ -30,7 +30,9 @@ ENVIRONMENT = "production"
 LOG_LEVEL = "info"
 BUSINESS_TIMEZONE = "Asia/Makassar"
 MAX_RPC_BODY_BYTES = "6291456"
-ALLOW_PRECISE_GPS = "REPLACE_ME_SET_TRUE_OR_FALSE_AFTER_GPS_POLICY_DECISION"
+# Policy decision: keep full coordinates through the roster-period expiry and
+# purge window. Set this only in the approved production cutover config.
+ALLOW_PRECISE_GPS = "REPLACE_ME_SET_TRUE_AFTER_CUTOVER_APPROVAL"
 
 # ---------------------------------------------------------------------
 # D1 production — NOT created by this repository's automation.
@@ -100,6 +102,7 @@ crons = ["*/15 * * * *", "7 3 * * *"]
 #   VAPID_PRIVATE_JWK      — production Web Push private key
 #   VAPID_MAILTO
 #   IMPORT_SIGNING_KEY
+#   GOOGLE_MAPS_API_KEY    — reverse geocoding; quota/billing guard required
 #
 #  Legacy GAS secrets (GAS_EXEC_URL, EDGE_AUTH_SECRET, PUSH_SHARED_SECRET)
 #  are NOT carried into this Worker. They are revoked only in Phase 8,

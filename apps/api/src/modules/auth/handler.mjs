@@ -1,11 +1,12 @@
 /** HTTP and compatibility handlers for Phase 3 authentication. */
 
 import { first, hasDatabase, transaction } from '../../platform/db.mjs';
-import { rpcFail, rpcOk } from '../../platform/http.mjs';
+import { randomId, rpcFail, rpcOk } from '../../platform/http.mjs';
 import { authorizationError } from './guards.mjs';
 import {
   createPasswordCredential,
   DUMMY_LEGACY_CREDENTIAL,
+  generateTemporaryPassword,
   validatePasswordPolicy,
   verifyPassword,
 } from './password.mjs';
@@ -223,6 +224,74 @@ async function handleChangePassword(request, env, ctx, args) {
   return rpcOk({ ok: true }, requestHeaders(ctx));
 }
 
+async function handleResetPassword(request, env, ctx, args) {
+  const securityError = securityFailure(request, { csrf: true });
+  if (securityError) return authError(securityError, 403, ctx);
+  if (!hasDatabase(env)) return authError('Layanan password belum tersedia.', 503, ctx);
+
+  const session = await getSession(env, request);
+  const denied = authorizationError(session, { roles: ['Administrator'] });
+  if (denied) return authError(denied, session ? 403 : 401, ctx);
+
+  const usernameArgs = authArgs(args, 1);
+  if (!usernameArgs) return authError('Permintaan username tidak valid.', 400, ctx);
+  const username = normalizeUsername(usernameArgs[0]);
+  if (!validUsername(username)) return authError('Permintaan username tidak valid.', 400, ctx);
+
+  const user = await first(
+    env,
+    `SELECT u.id, u.username_normalized, u.username_display, u.password_version,
+            c.user_id AS credential_user_id
+       FROM users u
+       LEFT JOIN auth_credentials c ON c.user_id = u.id
+      WHERE u.username_normalized = ?`,
+    [username],
+  );
+  if (!user || !user.credential_user_id) return authError('User tidak ditemukan.', 200, ctx);
+
+  const now = new Date().toISOString();
+  const tempPassword = generateTemporaryPassword();
+  const credential = await createPasswordCredential(tempPassword, { env, now });
+  const nextVersion = Number(user.password_version) + 1;
+  const auditId = randomId(16);
+  const results = await transaction(env, [
+    {
+      sql: `UPDATE auth_credentials
+               SET hash_algorithm = ?, password_hash = ?, salt_or_params = ?,
+                   migrated_at = NULL, changed_at = ?, updated_at = ?
+             WHERE user_id = ?`,
+      params: [credential.hash_algorithm, credential.password_hash, credential.salt_or_params, now, now, user.id],
+    },
+    {
+      sql: 'UPDATE users SET password_version = ?, updated_at = ? WHERE id = ?',
+      params: [nextVersion, now, user.id],
+    },
+    {
+      sql: `UPDATE sessions
+               SET revoked_at = ?, revoked_reason = 'password_reset'
+             WHERE user_id = ? AND revoked_at IS NULL`,
+      params: [now, user.id],
+    },
+    {
+      sql: `INSERT INTO audit_events
+              (id, occurred_at, actor_user_id, actor_label, actor_role, action,
+               target_type, target_id, request_id, summary, created_at)
+            VALUES (?, ?, ?, ?, ?, 'RESET_PASSWORD', 'user', ?, ?,
+                    'Password sementara diterbitkan untuk pengguna.', ?)`,
+      params: [auditId, now, session.userId, session.username, session.role, user.id, ctx?.requestId, now],
+    },
+  ]);
+  const credentialChanges = results[0]?.meta?.changes ?? results[0]?.changes;
+  const userChanges = results[1]?.meta?.changes ?? results[1]?.changes;
+  if (credentialChanges !== 1 || userChanges !== 1) {
+    return authError('User tidak ditemukan.', 200, ctx);
+  }
+
+  // The existing admin UI displays this once so an administrator can hand it
+  // to the user directly; it is never logged or sent through another channel.
+  return rpcOk({ ok: true, tempPassword }, requestHeaders(ctx));
+}
+
 async function handleChangeUsername(request, env, ctx, args) {
   const securityError = securityFailure(request, { csrf: true });
   if (securityError) return authError(securityError, 403, ctx);
@@ -256,6 +325,8 @@ export async function handleAuthRpc(request, env, ctx, fn, args) {
       return handleLogout(request, env, ctx);
     case 'changePassword':
       return handleChangePassword(request, env, ctx, args);
+    case 'resetPassword':
+      return handleResetPassword(request, env, ctx, args);
     case 'changeUsername':
       return handleChangeUsername(request, env, ctx, args);
     default:

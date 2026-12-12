@@ -21,6 +21,7 @@ pages_secrets.json
 # environment-specific binding files.
 apps/api/wrangler.staging.toml
 apps/api/wrangler.production.toml
+apps/api/wrangler.test.toml
 ops/data-migration/out/
 ops/data-migration/**/*.sqlite
 ops/data-migration/**/*.sqlite-*
@@ -77,3 +78,10 @@ __pycache__/
 # commit history was rewritten to strip employee data, so dist/index.html in
 # commit e2ce884 was built locally and has NOT been deployed. Only
 # `wrangler pages deployment list` says what production actually serves.
+
+# Local screenshots and generated analysis
+/loginstate.png
+/graphify-out/
+
+# Generated React frontend build artifacts
+/apps/web/dist/

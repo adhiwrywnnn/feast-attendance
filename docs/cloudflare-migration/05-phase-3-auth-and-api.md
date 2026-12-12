@@ -17,8 +17,10 @@ Fase ini menyediakan boundary auth yang dapat dipakai modul domain berikutnya:
 - helper authorization untuk role, permission, dan ownership;
 - compatibility RPC auth yang eksplisit.
 
-Business RPC selain auth tetap mengembalikan `501` dan tidak pernah diteruskan
-ke GAS oleh Worker.
+Pada batas Fase 3 awal, business RPC selain auth mengembalikan `501` dan tidak
+pernah diteruskan ke GAS. Validasi di dokumen 06 kemudian menambahkan hanya
+`listShifts` sebagai operasi read-only Fase 4 pertama; business RPC lainnya tetap
+`501`.
 
 ## 2. Password migration
 
@@ -80,9 +82,11 @@ RPC auth Worker yang menerima cookie session:
 - `login(username, password)`;
 - `logout()`;
 - `changePassword(currentPassword, newPassword)`;
-- `changeUsername(newUsername)`.
+- `changeUsername(newUsername)`;
+- `resetPassword(username)` khusus Administrator; password sementara dikembalikan sekali sesuai kontrak legacy dan semua sesi target dicabut.
 
-Argumen raw legacy token tidak dipakai. `edgeLogin`, `exportEdgeAuthUsers`,
+Argumen raw legacy token tidak dipakai; slot token lama hanya diterima bila
+kosong atau `null`. `edgeLogin`, `exportEdgeAuthUsers`,
 `loginWithDashboard`, profile photo, dan semua domain RPC tetap belum
 diimplementasikan pada Worker.
 
@@ -100,5 +104,22 @@ Rollback lokal adalah menghapus penggunaan route Worker baru dan tetap memakai
 Pages bridge/GAS yang sudah ada. Migrasi D1 `0011_auth_login_limits.sql`
 append-only dan tidak menghapus data lama.
 
-Uji staging, sinkronisasi credential dari Google, provisioning secret/resource,
-dan cutover membutuhkan approval gate terpisah.
+Uji yang memakai data produksi, sinkronisasi credential dari Google,
+provisioning secret/resource, deployment di luar Preview `test`, dan cutover
+membutuhkan approval gate terpisah. Deployment Worker test dan validasinya
+kemudian dijalankan secara terisolasi mengikuti dokumen fase 07; Pages dan
+production tidak diubah.
+
+## 9. Validasi Preview dan health/readiness
+
+Prompt eksekusi di `06-phase-3-preview-validation-and-phase-4-shifts.md`
+memverifikasi alur auth pada Pages Preview dengan akun sintetis di D1 test
+terdedikasi. Implementasi lokal memisahkan `/api/health` sebagai liveness
+independen dari dependency dan `/api/ready?scope=auth` sebagai readiness yang
+mewajibkan D1 beserta tabel auth. R2/Queue yang tidak dipakai auth dilaporkan
+`not_configured`, bukan kegagalan liveness.
+
+Dokumen fase 07 mendeploy liveness/readiness, reset password admin, dan RPC
+read-only `listShifts` hanya ke Worker test yang sudah ada. Semua validasi
+Preview lulus dengan fixture sintetis; Pages tidak perlu di-deploy ulang
+karena routing ke service binding test sudah aktif. Production tetap di GAS.

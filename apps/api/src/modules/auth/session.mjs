@@ -23,10 +23,9 @@ function ttlSeconds(env) {
 
 function secureCookies(request, env) {
   const configured = String(env?.COOKIE_SECURE || '').toLowerCase();
-  if (configured === 'true') return true;
-  if (configured === 'false') return false;
-  return String(env?.ENVIRONMENT || '').toLowerCase() !== 'local'
-    || new URL(request.url).protocol === 'https:';
+  const isLocalHttp = String(env?.ENVIRONMENT || '').toLowerCase() === 'local'
+    && new URL(request.url).protocol !== 'https:';
+  return !isLocalHttp || configured === 'true';
 }
 
 function cookieAttributes(request, env, { httpOnly = false, maxAge = null } = {}) {

@@ -7,11 +7,17 @@
  * auth calls; this module fixes the contract so the adapter cannot drift.
  */
 
-import { LEGACY_RPC_FUNCTIONS, SESSION_EXPIRED_MARKERS } from '../shared/legacy-constants.mjs';
+import {
+  LEGACY_RPC_FUNCTIONS,
+  SESSION_EXPIRED_MARKERS,
+  WORKER_ONLY_RPC_FUNCTIONS,
+} from '../shared/legacy-constants.mjs';
 import { rpcFail } from '../platform/http.mjs';
 
-const KNOWN_FUNCTIONS = new Set(LEGACY_RPC_FUNCTIONS);
-const WORKER_AUTH_FUNCTIONS = new Set(['login', 'logout', 'changePassword', 'changeUsername']);
+const KNOWN_FUNCTIONS = new Set([...LEGACY_RPC_FUNCTIONS, ...WORKER_ONLY_RPC_FUNCTIONS]);
+const WORKER_AUTH_FUNCTIONS = new Set([
+  'login', 'logout', 'changePassword', 'changeUsername', 'resetPassword',
+]);
 
 /** Is this a function name the legacy frontend is allowed to call? */
 export function isKnownRpcFunction(fn) {

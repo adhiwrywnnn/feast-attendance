@@ -133,7 +133,9 @@ Index tambahan: `(work_date, shift_code)` untuk reminder dan laporan harian; `(e
 | `published_at`, `published_by_user_id` | Jejak publish |
 | `snapshot_hash` | Bukti versi konten yang dipublikasikan |
 
-Jika bisnis memerlukan roster historis yang tidak berubah, gunakan tabel snapshot detail `roster_publication_entries` atau tandai revision di setiap `roster_entries`. Keputusan ini harus ditetapkan pada Fase 0 berdasarkan kebutuhan audit.
+Roster yang sudah publish tetap editable pada `roster_entries` yang sama.
+`published_revision` dan audit event menyimpan jejak publication tanpa membuat
+snapshot detail immutable atau revision entry baru.
 
 ## 6. Attendance dan lokasi
 
@@ -205,7 +207,7 @@ Semua approval leave harus melakukan update `requests`, `request_effects`, `leav
 |---|---|
 | `id`, `period_key` | Header payroll dan periode |
 | `status` | Draft/Published/Archived |
-| `imported_by_user_id`, `imported_at` | Jejak import |
+| `imported_by_user_id`, `imported_by_label`, `imported_at` | Jejak import; label menyimpan snapshot `PayrollHistory.ImportedBy` untuk menjaga tampilan riwayat lama |
 | `employee_count`, `gross_total`, `deductions_total`, `net_total` | Summary yang direkonsiliasi |
 | `source_file_name`, `source_file_hash` | Bukti file import, jika diizinkan disimpan |
 | `published_at`, `published_by_user_id` | Jejak penerbitan |
@@ -315,11 +317,31 @@ Index final harus dikonfirmasi menggunakan ukuran data dan query profile di stag
 6. Google data tidak dihapus selama hypercare.
 7. Rekonsiliasi mencakup count, primary key uniqueness, referential integrity, total payroll, leave summary, attendance per periode, dan file manifest.
 
-## 13. Keputusan schema yang masih menunggu
+## 13. Keputusan schema yang sudah ditetapkan
 
-- Apakah payslip PDF perlu disimpan sebagai artefak immutable atau dibuat on-demand?
-- Berapa lama selfie, surat dokter, dan audit harus disimpan?
-- Apakah detail koordinat GPS boleh disimpan penuh, dibulatkan, atau harus dihapus setelah periode tertentu?
-- Apakah roster published harus memiliki snapshot detail yang tidak berubah?
-- Apakah payroll perlu dikunci penuh setelah published, termasuk pembetulan dengan revision baru?
-- Apakah semua history Drive perlu dimigrasikan atau hanya file aktif dan periode retensi yang belum berakhir?
+- Selfie absensi dan koordinat GPS presisi disimpan sampai akhir periode roster
+  26–25 lalu dihapus 30 hari setelah tanggal 25 periode tersebut.
+- Surat dokter disimpan satu tahun sejak request `SickLeave` disetujui. Akses
+  diberikan kepada employee pemilik, Manager, Administrator, dan Payroll.
+- Audit log append-only disimpan lima tahun lalu diarsipkan. Legal hold berlaku
+  untuk seluruh data/file terkait dan hanya Administrator yang dapat memasang atau
+  melepasnya.
+- Roster yang sudah publish tetap dapat diedit pada `roster_entries` yang sama.
+  Edit wajib menghasilkan audit; tidak ada revision roster baru.
+- Data payslip dan komponen tetap immutable. PDF payslip dibuat on-demand.
+  Koreksi membuat revision payroll/payslip baru; hanya Administrator atau Payroll
+  yang dapat mengubah/menerbitkan revision dan approval harus tersimpan.
+- File Google Drive lama tetap di Drive sebagai arsip di luar alur aplikasi.
+  R2 menjadi storage utama untuk file operasional baru setelah cutover yang
+  disetujui.
+- Reverse geocoding tetap wajib dan menggunakan Google Maps. Secret, kuota,
+  timeout, fallback, dan billing guard harus dikonfigurasi di staging sebelum
+  provider diaktifkan; koordinat presisi tidak boleh masuk log.
+
+## 14. Detail implementasi yang masih perlu dikonfigurasi
+
+- Lokasi dan durasi arsip audit setelah periode lima tahun.
+- Role selain employee pemilik yang boleh membaca GPS presisi.
+- Aturan maker-checker: apakah approver koreksi payroll wajib berbeda dari
+  pembuat koreksi.
+- Google Maps API key/secret, quota alert, region, timeout, dan fallback.

@@ -1,0 +1,17 @@
+{
+  // Independent scheduled Worker. Deployment requires an explicit approval gate.
+  "name": "feast-gas-warmup",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-28",
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": {
+    "crons": ["*/5 0-15 * * *"]
+  },
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    // The deployment ID is in the URL path; verify trace redaction before enabling.
+    "traces": { "enabled": false }
+  }
+}

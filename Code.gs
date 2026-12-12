@@ -95,6 +95,7 @@ function perfEmit_(p, status) {
 }
 
 function doGet(e) {
+  if (e && e.parameter && e.parameter.ping === '1') return warmAuthPing_();
   // Maintenance page is intentionally hard: no public bypass parameter. To recover
   // from a stuck maintenance flag, edit the Settings sheet directly (maintenance_mode).
   if (isMaintenanceOn()) {
@@ -146,13 +147,6 @@ function getDashboardCoreForSession_(s) {
   var isEmployee = s.role === 'Employee';
   var empId = s.employeeId || '';
   var today = fmtDateOnly(new Date());
-
-  // P2: opportunistic warm if EMPLOYEES tier1 missing (cold start)
-  try {
-    if (!CacheService.getScriptCache().get(cacheKey_(SHEET.EMPLOYEES))) {
-      warmSharedCaches_();
-    }
-  } catch (e) {}
 
   var allEmps = cachedGetAll_(SHEET.EMPLOYEES);
   PERF_CURRENT_ && (PERF_CURRENT_.tSheets = Date.now());
@@ -326,7 +320,7 @@ function monthLabel_(periodStr) {
  *  `args` are forwarded verbatim — every function except login() takes the
  *  session token as its first argument, matching the google.script.run contract. */
 var RPC_WHITELIST = [
-  'login', 'edgeLogin', 'exportEdgeAuthUsers', 'logout', 'changePassword', 'changeUsername', 'updateProfilePhoto', 'getProfilePhoto',
+  'login', 'edgeLogin', 'exportEdgeAuthUsers', 'logout', 'sessionInfo', 'changePassword', 'changeUsername', 'updateProfilePhoto', 'getProfilePhoto',
   'myAttendanceHistory', 'teamAttendanceHistory', 'checkIn', 'checkOut', 'getAttendancePhoto', 'updateAttendancePhoto', 'getLocationConfig', 'recomputeAttendanceStatus', 'runAutoFillAttendance', 'syncAutoFillTrigger',
   'listEmployees', 'addEmployee', 'updateEmployee', 'deactivateEmployee', 'bulkImportEmployees',
   'getRoster', 'setShift', 'importRoster', 'publishRoster', 'getTodayRosterMap',
@@ -352,6 +346,7 @@ function doPost(e) {
   var body = {};
   try { body = JSON.parse(e && e.postData && e.postData.contents || '{}'); } catch (err) { body = {}; }
   var fn = String(body.fn || '').trim();
+  if (fn === 'ping') return warmAuthPing_();
   var args = (body.args && Array.isArray(body.args)) ? body.args : [];
   if (!fn || RPC_WHITELIST.indexOf(fn) === -1) {
     return jsonOut_({ ok: false, error: 'Endpoint tidak dikenal: ' + fn });
@@ -389,15 +384,63 @@ function jsonOut_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
+/** Warm the advisory Users projection without returning account fields. */
+function warmAuthPing_() {
+  try {
+    cachedAuthUsers_();
+    if (!CacheService.getScriptCache().get('auth_users_v1')) throw new Error('cache unavailable');
+    return jsonOut_({ ok: true, pong: Date.now() });
+  } catch (e) {
+    return jsonOut_({ ok: false, pong: Date.now() });
+  }
+}
+
+/** Optional, manually installed; Apps Script does not guarantee a shared warm container. */
+function warmupKeepAlive_() {
+  var hour = Number(Utilities.formatDate(new Date(), 'Asia/Makassar', 'HH'));
+  if (hour < 8) return;
+  return Date.now();
+}
+
+function setupWarmupTrigger_() {
+  var exists = ScriptApp.getProjectTriggers().some(function (trigger) {
+    return trigger.getHandlerFunction() === 'warmupKeepAlive_' && trigger.getEventType() === ScriptApp.EventType.CLOCK;
+  });
+  if (!exists) ScriptApp.newTrigger('warmupKeepAlive_').timeBased().everyMinutes(5).create();
+  return { created: !exists };
+}
+
+function removeWarmupTrigger_() {
+  var removed = 0;
+  ScriptApp.getProjectTriggers().forEach(function (trigger) {
+    if (trigger.getHandlerFunction() === 'warmupKeepAlive_' && trigger.getEventType() === ScriptApp.EventType.CLOCK) {
+      ScriptApp.deleteTrigger(trigger);
+      removed++;
+    }
+  });
+  return { removed: removed };
+}
+
 /** Login + dashboard bundle — mengembalikan session, pending count, dan data dashboard
  *  dalam satu RPC untuk mempersingkat waktu tunggu login. Memakai getDashboardData()
  *  sehingga tidak ada logika dashboard yang terduplikasi. */
 function loginWithDashboard(username, password) {
-  var session = login(username, password);
-  var dashboard = getDashboardDataForSession_(session);
-  return {
-    session: session,
-    pendingCount: dashboard.pendingCount,
-    dashboard: dashboard
-  };
+  var previousActive = BOOTSTRAP_SS_ACTIVE_;
+  var previousSpreadsheet = BOOTSTRAP_SS_;
+  BOOTSTRAP_SS_ACTIVE_ = true;
+  BOOTSTRAP_SS_ = null;
+  try {
+    var session = login(username, password);
+    session = requireSession(session.token);
+    var dashboard = null;
+    try { dashboard = getDashboardDataForSession_(session); } catch (e) {}
+    return {
+      session: session,
+      pendingCount: dashboard ? dashboard.pendingCount : 0,
+      dashboard: dashboard
+    };
+  } finally {
+    BOOTSTRAP_SS_ACTIVE_ = previousActive;
+    BOOTSTRAP_SS_ = previousSpreadsheet;
+  }
 }

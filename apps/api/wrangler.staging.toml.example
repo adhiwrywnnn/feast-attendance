@@ -18,7 +18,7 @@
 # ============================================================
 
 name = "feast-api-staging"
-main = "src/index/worker.mjs"
+main = "src/index/worker.ts"
 compatibility_date = "2026-09-14"
 
 [observability]
@@ -32,6 +32,9 @@ MAX_RPC_BODY_BYTES = "6291456"
 # Staging must never receive real GPS or medical content. See the
 # sanitization rules in the Phase 0-2 handoff.
 ALLOW_PRECISE_GPS = "false"
+# Retention cleanup is opt-in for a staging rehearsal only. Keep commented
+# until synthetic fixtures and the R2/archive review pass.
+# ENABLE_RETENTION_JOBS = "true"
 
 # ---------------------------------------------------------------------
 # D1 staging
@@ -93,6 +96,7 @@ crons = ["*/15 * * * *", "7 3 * * *"]
 #   VAPID_PRIVATE_JWK
 #   VAPID_MAILTO
 #   IMPORT_SIGNING_KEY
+#   GOOGLE_MAPS_API_KEY  — reverse geocoding; staging key/quota only
 # Staging VAPID keys MUST be different from production keys, otherwise a
 # staging subscription can consume a production notification.
 # ---------------------------------------------------------------------

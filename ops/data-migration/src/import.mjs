@@ -21,6 +21,7 @@
 import { digest, insertIfAbsent, inTransaction } from './lib/sqlite.mjs';
 import { ExceptionRegister } from './lib/exceptions.mjs';
 import { manifestToFileObjectRows } from './manifest.mjs';
+import { medicalRetentionExpiry } from '../../../packages/policy/retention.mjs';
 
 const NUL = '\u0000';
 
@@ -295,6 +296,36 @@ function applyFileLinks(db, context, { register }) {
       register.add('file_link_row_not_found', {
         severity: 'error', entity: link.table, legacyRef: link.row_id,
       });
+      continue;
+    }
+
+    // Retention starts from the business event, not the Drive migration date:
+    // attendance files follow the 26th-to-25th period, while a medical file
+    // starts its one-year clock only after SickLeave approval.
+    if (link.table === 'attendance_records') {
+      db.prepare(
+        `UPDATE file_objects
+            SET expires_at = (SELECT gps_expires_at FROM attendance_records WHERE id = ?),
+                updated_at = updated_at
+          WHERE id = ? AND purpose IN ('attendance_checkin', 'attendance_checkout')`,
+      ).run(link.row_id, fileId);
+    } else if (link.table === 'requests') {
+      const request = db.prepare(
+        'SELECT status, reviewed_at FROM requests WHERE id = ?',
+      ).get(link.row_id);
+      if (request?.status === 'Approved' && !request.reviewed_at) {
+        register.add('medical_retention_start_missing', {
+          severity: 'error', entity: 'file_objects', legacyRef: link.legacy_drive_id,
+          detail: { request_id: link.row_id, note: 'approved medical file has no review timestamp' },
+        });
+      }
+      const expiresAt = request?.status === 'Approved'
+        ? medicalRetentionExpiry(request.reviewed_at)
+        : null;
+      db.prepare(
+        `UPDATE file_objects SET expires_at = ?, updated_at = updated_at
+          WHERE id = ? AND purpose = 'medical'`,
+      ).run(expiresAt, fileId);
     }
   }
 }
@@ -398,6 +429,7 @@ const IMPORT_DERIVED_COLUMNS = new Set([
   'gross_total_cents',
   'deductions_total_cents',
   'net_total_cents',
+  'expires_at',
 ]);
 
 // --- comparison helpers ------------------------------------------------

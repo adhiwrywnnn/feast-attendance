@@ -112,9 +112,9 @@ keputusan final untuk endpoint domain baru.
 |---|---|---|
 | Auth | password hash, salt/KDF params, session | Pisahkan credential, jangan log/return |
 | Employee/user | nama, nomor, email, telepon, foto profil | Akses berbasis role/ownership |
-| Attendance | GPS presisi, akurasi, selfie, notes | Tidak masuk technical log; kebijakan GPS/retensi masih terbuka |
-| Sick leave | alasan dan surat dokter | Private R2, akses authorized only, retensi belum diputuskan |
-| Payroll | gross, deduction, net, bank transfer, PDF | Integer cents di D1; immutable PDF belum diputuskan |
+| Attendance | GPS presisi, akurasi, selfie, notes | Tidak masuk technical log; full GPS dan selfie expire 30 hari setelah akhir periode 26–25 |
+| Sick leave | alasan dan surat dokter | Private R2; employee pemilik, Manager, Administrator, dan Payroll dapat membaca setelah approval; expire satu tahun |
+| Payroll | gross, deduction, net, bank transfer, PDF | Integer cents di D1; data immutable, PDF dibuat on-demand, koreksi menjadi revision baru dengan approval |
 | Push | endpoint, `p256dh`, auth key | Tidak log; endpoint hash untuk uniqueness |
 | Settings | push secret, edge secret, URL | Secret Worker, tidak masuk `app_settings` |
 
@@ -136,7 +136,8 @@ Layanan eksternal yang masih ada dan keputusan yang belum selesai:
 - Google Apps Script/Sheets/Drive: source of truth sampai cutover.
 - Browser Web Push endpoint, yang dapat memakai FCM sesuai browser; tidak ada
   Firebase SDK di aplikasi.
-- Nominatim untuk reverse geocoding; perlu keputusan provider atau penghapusan.
+- Google Maps untuk reverse geocoding pada Worker migrasi; API key, quota,
+  timeout, dan fallback masih harus dikonfigurasi per environment.
 - Google Fonts/CDN pada frontend; bila target benar-benar tanpa pihak ketiga,
   asset harus dibundle lokal.
 
@@ -153,15 +154,18 @@ Layanan eksternal yang masih ada dan keputusan yang belum selesai:
   transactional outbox, Queue retry, dan `notification_deliveries`.
 
 Foundation saat ini menguji lock overlap, retry Queue, dedupe delivery, dan
-retention yang sengaja tidak bertindak sebelum policy disetujui.
+retention/legal-hold selection berdasarkan policy yang sudah disetujui. Job
+file/GPS dapat dijalankan hanya pada `development`, `local`, `test`, atau
+`staging` dengan `ENABLE_RETENTION_JOBS=true`; production selalu ditolak oleh
+guard. Job audit archive tetap tidak diaktifkan tanpa konfigurasi archive path.
 
 ## 6. Foundation yang sudah tersedia
 
 | Area | Artefak | Status |
 |---|---|---|
-| D1 | `apps/api/migrations/0001` sampai `0010` | Schema lokal diterapkan dari kosong |
+| D1 | `apps/api/migrations/0001` sampai `0013` | Schema lokal diterapkan dari kosong |
 | Worker | `apps/api/src/index/` | Health, RPC envelope, job/queue entrypoint; belum dirouting |
-| Policy | `src/policies/rbac.mjs`, `retention.mjs` | RBAC parity; semua durasi retensi null |
+| Policy | `src/policies/rbac.mjs`, `retention.mjs`, `legal-holds/` | Retensi selfie/GPS/medical, audit archive marker, legal hold Admin-only |
 | Import | `ops/data-migration/src/` | CSV/JSON read-only, transform, manifest, import, reconcile |
 | Fixture | `packages/test-fixtures/` | Sanitized synthetic export dan anomaly export |
 | Tests | `apps/api/tests/` | Schema, transform, import, reconcile, security, jobs/queue |
@@ -221,14 +225,10 @@ masih harus diminta:
 
 | Keputusan | Dampak | Owner yang diperlukan |
 |---|---|---|
-| Retensi selfie check-in/out | `expires_at`, cleanup R2, biaya | Business/compliance |
-| Retensi surat dokter | Private file lifecycle dan akses | Business/compliance |
-| Retensi audit dan payroll | D1/R2 cost dan dekomisioning Google | Business/compliance |
-| GPS penuh, pembulatan, atau purge | Schema access dan privacy | Business/compliance |
-| PDF payslip immutable atau on-demand | `payslip_pdf` dan R2 | Payroll owner |
-| Published roster snapshot immutable | Tabel snapshot tambahan atau revision-only | Operations owner |
-| Published payroll lock/revision | Koreksi payroll dan audit | Payroll owner |
-| Full Cloudflare vs Nominatim/Fonts/FCM | Scope dan external dependency | Project owner |
+| Lokasi dan durasi arsip audit | Archive target dan biaya operasional | Project owner |
+| Role pembaca GPS presisi | Akses data sensitif | Business/compliance |
+| Maker-checker koreksi payroll | Pemisahan pembuat dan approver | Payroll owner |
+| Google Maps secret/quota/fallback | External service dan biaya | Project owner |
 | Data jurisdiction, RPO/RTO, cutover window | Resource/account/runbook | Project owner |
 | UAT owner per role | Acceptance evidence | Project owner |
 
@@ -242,7 +242,10 @@ masih harus diminta:
   dan file manifest.
 - [x] Fixture clean lulus; fixture anomaly gagal dengan alasan yang terlihat.
 - [ ] Live row/file inventory read-only belum dilakukan.
-- [ ] Keputusan retensi/GPS/PDF/snapshot/external service belum disetujui.
+- [x] Keputusan retensi/GPS/PDF/roster/payroll/Drive/provider sudah dicatat di
+      `08-policy-decisions.md`.
+- [ ] Lokasi arsip audit, role pembaca GPS, maker-checker, dan konfigurasi
+      Google Maps masih perlu ditetapkan sebelum aktivasi production.
 - [ ] UAT acceptance criteria dan owner belum ditandatangani.
 
 ## 11. Approval gate berikutnya

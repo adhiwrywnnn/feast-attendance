@@ -44,7 +44,7 @@ var SHEET_HEADERS = {
   ShiftMaster: ['Code','Name','StartTime','EndTime','Active'],
   RosterMeta:  ['Period','PublishedBy','PublishedAt','Status'],
   Attendance:  ['AttendanceID','EmployeeID','Date','ShiftCode','CheckInTime','CheckInLat','CheckInLng','CheckInGps','CheckInPhoto','CheckInNote','CheckOutTime','CheckOutLat','CheckOutLng','CheckOutGps','CheckOutPhoto','CheckOutNote','Status','LateMin','EarlyMin'],
-  Requests:    ['RequestID','EmployeeID','Type','DateSubmitted','DateStart','DateEnd','TimeStart','TimeEnd','ShiftCode','ShiftCode2','ColleagueID','ColleagueName','Attachment','Reason','Status','ApprovedBy','ApprovedAt','Notes','EffectStatus','EffectAppliedAt'],
+  Requests:    ['RequestID','EmployeeID','Type','DateSubmitted','DateStart','DateEnd','TimeStart','TimeEnd','ShiftCode','ShiftCode2','ColleagueID','ColleagueName','Attachment','Reason','Status','ApprovedBy','ApprovedAt','Notes','RejectionReason','EffectStatus','EffectAppliedAt'],
   PayrollHistory: ['PayrollID','Period','ImportedBy','ImportedAt','EmployeeCount','TotalAmount','Status'],
   Payslips:    ['PayslipID','PayrollID','EmployeeID','Period','Gross','Deductions','Net','Status','JmlHariKerja','BankTransfer','Gaji','UangMakan','ServiceCharge','Overtime','TunjanganJKN','TunjanganJKK','TunjanganJKM','TunjanganJHT','TunjanganJKP','PremiJKN','PremiJKK','PremiJKM','PremiJHT','PremiJKP','PPH21','Kasbon','Terlambat','PremiJKNKaryawan','PremiJHTKaryawan','OverPaymentSC'],
   AuditLog:    ['LogID','Timestamp','Actor','Role','Action','Target'],

@@ -88,6 +88,7 @@ export async function onRequestPost({ request, env }) {
     await env.AUTH_KV.put('user:' + username, JSON.stringify({
       mode: 'gas-sha256i',
       username,
+      active: u.active === undefined ? null : u.active === true,
       salt: String(u.salt || ''),
       gasHash: String(u.passwordHash || ''),
       pv: String(u.pv || '0'),

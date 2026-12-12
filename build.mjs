@@ -8,6 +8,8 @@
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { injectBeforeMainDocumentBodyClose } from './tools/build-html-injection.mjs';
+import { injectAppVersion } from './tools/app-version.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const dist = join(root, 'dist');
@@ -42,6 +44,7 @@ const vapidKey = String(pushConfig.vapidPublicKey || '').trim();
 const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 12);
 
 let html = readFileSync(join(root, 'Index.html'), 'utf8');
+html = injectAppVersion(html);
 
 const includeRe = /<\?!= include\('([^']+)'\); \?\>/g;
 let count = 0;
@@ -78,7 +81,7 @@ const swReg = [
   '  }',
   '</script>'
 ].join('\n');
-html = html.replace('</body>', swReg + '\n</body>');
+html = injectBeforeMainDocumentBodyClose(html, swReg);
 
 mkdirSync(join(dist, 'icons'), { recursive: true });
 mkdirSync(join(dist, 'vendor'), { recursive: true });
